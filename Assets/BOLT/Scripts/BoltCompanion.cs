@@ -14,7 +14,8 @@ public class BoltCompanion : MonoBehaviour
     public PlatformRide platformRide;
 
     [Header("Test Setup")]
-    public bool skipToTutorialRoom = true;
+    public bool skipToTutorialRoom = false;
+    public bool teleportOnStart = false;
 
     [Header("Task Triggers")]
     public bool autoReactToSceneTasks = true;
@@ -76,7 +77,7 @@ public class BoltCompanion : MonoBehaviour
         if (bolt != null)
             bolt.onArrived.AddListener(OnBoltArrived);
 
-        if (bolt != null && playerHead != null)
+        if (teleportOnStart && bolt != null && playerHead != null)
         {
             Vector3 startCenter = PickVisionPoint(false);
             bolt.TeleportTo(startCenter, playerHead.position);
