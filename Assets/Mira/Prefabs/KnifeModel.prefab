@@ -51,7 +51,15 @@ PrefabInstance:
     - target: {fileID: -7511558181221131132, guid: d1f91beb0b472694bb8babf011dc6e6b, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: 27de9531c1f72cd44a322600a3c34085, type: 2}
+      objectReference: {fileID: 2100000, guid: 2659286a60252430490d4c0462a6667c, type: 2}
+    - target: {fileID: -7511558181221131132, guid: d1f91beb0b472694bb8babf011dc6e6b, type: 3}
+      propertyPath: 'm_Materials.Array.data[1]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 9af31eb71f4a74229836df9f29bb8df0, type: 2}
+    - target: {fileID: -7511558181221131132, guid: d1f91beb0b472694bb8babf011dc6e6b, type: 3}
+      propertyPath: 'm_Materials.Array.data[2]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 75feeecd5a2c943378839ca63f0d6934, type: 2}
     - target: {fileID: 919132149155446097, guid: d1f91beb0b472694bb8babf011dc6e6b, type: 3}
       propertyPath: m_Name
       value: KnifeModel
