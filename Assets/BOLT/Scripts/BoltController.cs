@@ -40,6 +40,14 @@ public class BoltController : MonoBehaviour
     public float tauntCloseDistance = 0.48f;
     public float tauntDuration = 2.2f;
 
+    [Header("Flight Audio")]
+    public AudioSource sfxSource;
+    public AudioSource hoverLoopSource;
+    public AudioClip flyWhooshClip;
+    public AudioClip flyBrakeClip;
+    public float baseHoverPitch = 0.96f;
+    public float maxHoverPitch = 1.25f;
+
     public UnityEvent onArrived = new UnityEvent();
 
     private const string FlyStartState = "BOLT_Fly_Start";
@@ -124,6 +132,12 @@ public class BoltController : MonoBehaviour
 
         transform.position = anchorPos + hoverPos;
         transform.rotation = anchorRot * Quaternion.Euler(swayPitch + pitchOffset, 0f, swayRoll + bankAngle);
+
+        if (hoverLoopSource != null && hoverLoopSource.isPlaying)
+        {
+            float targetPitch = Mathf.Lerp(baseHoverPitch, maxHoverPitch, speedRatio);
+            hoverLoopSource.pitch = Mathf.Lerp(hoverLoopSource.pitch, targetPitch, 1f - Mathf.Exp(-6f * Time.deltaTime));
+        }
     }
 
     public void TeleportTo(Vector3 bodyCenter, Vector3 lookAtPoint)
@@ -308,6 +322,8 @@ public class BoltController : MonoBehaviour
         Vector3 arcVector = Vector3.up * arcVert + flatSide * arcSide;
 
         anim.CrossFadeInFixedTime(FlyStartState, flyCrossFade);
+        if (sfxSource != null && flyWhooshClip != null)
+            sfxSource.PlayOneShot(flyWhooshClip, 0.45f);
         float startLen = ClipLength(FlyStartState, 0.63f) * 0.72f;
         float elapsed = 0f;
         bool looping = false;
@@ -338,6 +354,8 @@ public class BoltController : MonoBehaviour
             if (!brakingClipPlayed && remainingDist <= stopFlareDist && velocity.magnitude > 0.15f)
             {
                 anim.CrossFadeInFixedTime(FlyStopState, flyCrossFade);
+                if (sfxSource != null && flyBrakeClip != null)
+                    sfxSource.PlayOneShot(flyBrakeClip, 0.4f);
                 brakingClipPlayed = true;
             }
             else if (!brakingClipPlayed && !looping && elapsed >= startLen)
@@ -399,7 +417,11 @@ public class BoltController : MonoBehaviour
 
         anchorPos = legTarget;
         if (!brakingClipPlayed)
+        {
             anim.CrossFadeInFixedTime(FlyStopState, flyCrossFade);
+            if (sfxSource != null && flyBrakeClip != null)
+                sfxSource.PlayOneShot(flyBrakeClip, 0.35f);
+        }
 
         float settleTimer = 0f;
         while (settleTimer < 0.35f)
