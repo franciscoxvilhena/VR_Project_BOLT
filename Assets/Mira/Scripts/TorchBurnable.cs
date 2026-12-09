@@ -4,11 +4,8 @@ using UnityEngine.Events;
 public class TorchBurnable : MonoBehaviour
 {
     [Header("Result")]
-    [Tooltip("Optional: object to spawn in place (e.g. burnt/melted version).")]
+    [Tooltip("Prefab that replaces this object when burned.")]
     [SerializeField] private GameObject burnedPrefab;
-    [Tooltip("Optional: material swapped onto the object when burned.")]
-    [SerializeField] private Material burnedMaterial;
-    [SerializeField] private bool destroyOriginal = false;
 
     [Header("Feedback (uses your Outline script)")]
     [SerializeField] private Outline outline;
@@ -26,8 +23,8 @@ public class TorchBurnable : MonoBehaviour
 
     public void SetHeating(bool heating)
     {
-        if (outline != null)
-            outline.OutlineColor = heating ? heatingColor : idleColor;
+        if (IsBurned || outline == null) return;
+        outline.OutlineColor = heating ? heatingColor : idleColor;
     }
 
     public void Burn()
@@ -36,15 +33,12 @@ public class TorchBurnable : MonoBehaviour
         IsBurned = true;
 
         if (burnedPrefab != null)
-            Instantiate(burnedPrefab, transform.position, transform.rotation);
+        {
+            GameObject burned = Instantiate(burnedPrefab, transform.position, transform.rotation);
+            burned.transform.localScale = transform.localScale;
+        }
 
-        if (burnedMaterial != null && !destroyOriginal)
-            foreach (var r in GetComponentsInChildren<Renderer>())
-                r.material = burnedMaterial;
-
-        if (outline != null) outline.enabled = false;
         onBurn?.Invoke();
-
-        if (destroyOriginal) Destroy(gameObject);
+        Destroy(gameObject);
     }
 }

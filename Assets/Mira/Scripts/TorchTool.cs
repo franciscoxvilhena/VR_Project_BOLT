@@ -8,32 +8,29 @@ public class TorchTool : MonoBehaviour
     [SerializeField] private HandTransformationController controller;
     [SerializeField] private HandGestureSystem gestureSystem;
 
+    [Header("Torch parts (auto-found on the torch model if empty)")]
+    [Tooltip("Empty child with a Box Collider = flame zone")]
+    [SerializeField] private BoxCollider flameZone;
+    [SerializeField] private ParticleSystem flame;
+    [Tooltip("AudioSource with the burning sound (loop on, Play On Awake off)")]
+    [SerializeField] private AudioSource burnSound;
+
     [Header("Burning")]
     [SerializeField] private float heatDuration = 3f;
     [Tooltip("Grace period so a brief tracking flicker doesn't reset progress")]
     [SerializeField] private float graceTime = 0.2f;
     [SerializeField] private LayerMask burnableLayers = ~0;
 
-    [Header("Flame")]
-    [Tooltip("Optional: your own flame object/particle system. Leave empty to auto-create a simple placeholder.")]
-    [SerializeField] private GameObject flameVisual;
-    [SerializeField] private bool createPlaceholderFlame = true;
-
-    [Header("Flame zone (local to the torch visual, meters)")]
-    [SerializeField] private Vector3 zoneCenterOffset = new Vector3(0f, 0f, 0.12f);
-    [SerializeField] private Vector3 zoneHalfExtents = new Vector3(0.03f, 0.03f, 0.06f);
-
     [Header("Events")]
     public UnityEvent<float> onProgress = new UnityEvent<float>();   // 0..1
     public UnityEvent<TorchBurnable> onBurnComplete = new UnityEvent<TorchBurnable>();
+
+    [SerializeField] private bool debugLogs;
 
     private readonly Collider[] hits = new Collider[16];
     private TorchBurnable target;
     private float heatTimer;
     private float lostTimer;
-
-    [SerializeField]
-    private bool debugLogs;
 
     private void Awake()
     {
@@ -45,23 +42,36 @@ public class TorchTool : MonoBehaviour
             gestureSystem = FindAnyObjectByType<HandGestureSystem>();
     }
 
-    // Runs every frame because the torch model can get swapped at runtime, which destroys the placeholder flame on it
-    private void EnsureFlame()
+    // Runs every frame because the torch model can get swapped at runtime
+    private void EnsureParts()
     {
-        if (flameVisual != null || !createPlaceholderFlame || controller == null || controller.torchVisual == null) return;
-
+        if (controller == null || controller.torchVisual == null) return;
         Transform torch = controller.torchVisual.transform;
-        flameVisual = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        flameVisual.name = "Torch_Flame_Placeholder";
-        Destroy(flameVisual.GetComponent<Collider>());
-        flameVisual.GetComponent<Renderer>().material.color = new Color(1f, 0.5f, 0.1f);
-        flameVisual.transform.SetParent(torch, false);
 
-        // just past the torch tip, 6cm wide no matter how the torch model is scaled
-        controller.GetToolZone(controller.torchVisual, zoneCenterOffset, zoneHalfExtents, true, out Vector3 tip, out _, out _);
-        flameVisual.transform.position = tip;
-        flameVisual.transform.localScale = Vector3.one * (0.06f / Mathf.Max(torch.lossyScale.x, 1e-4f));
-        flameVisual.SetActive(false);
+        if (flameZone == null)
+        {
+            flameZone = torch.GetComponentInChildren<BoxCollider>(true);
+            if (flameZone != null) flameZone.isTrigger = true;
+        }
+        if (flame == null)
+        {
+            flame = torch.GetComponentInChildren<ParticleSystem>(true);
+            if (flame != null)
+            {
+                var main = flame.main;
+                main.playOnAwake = false;
+                flame.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            }
+        }
+        if (burnSound == null)
+        {
+            burnSound = torch.GetComponentInChildren<AudioSource>(true);
+            if (burnSound != null)
+            {
+                burnSound.loop = true;
+                burnSound.playOnAwake = false;
+            }
+        }
     }
 
     private bool ToolSelected()
@@ -75,11 +85,36 @@ public class TorchTool : MonoBehaviour
                gestureSystem.GetGesture(controller.prostheticSide) == HandGesture.Torch;
     }
 
+    private void SetFlame(bool on)
+    {
+        if (flame != null)
+        {
+            if (on && !flame.isPlaying) flame.Play();
+            else if (!on && flame.isPlaying) flame.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+        }
+
+        if (burnSound != null)
+        {
+            if (on && !burnSound.isPlaying) burnSound.Play();
+            else if (!on && burnSound.isPlaying) burnSound.Stop();
+        }
+    }
+
+    private void GetZone(out Vector3 center, out Vector3 half, out Quaternion rotation)
+    {
+        Transform t = flameZone.transform;
+        center = t.TransformPoint(flameZone.center);
+        rotation = t.rotation;
+        Vector3 s = t.lossyScale;
+        half = Vector3.Scale(flameZone.size * 0.5f,
+            new Vector3(Mathf.Abs(s.x), Mathf.Abs(s.y), Mathf.Abs(s.z)));
+    }
+
     private TorchBurnable FindTarget()
     {
-        // The flame zone starts at the torch's tip and points where the hand points
-        controller.GetToolZone(controller.torchVisual, zoneCenterOffset, zoneHalfExtents, true,
-            out Vector3 center, out Vector3 half, out Quaternion rotation);
+        if (flameZone == null) return null;
+
+        GetZone(out Vector3 center, out Vector3 half, out Quaternion rotation);
 
         int count = Physics.OverlapBoxNonAlloc(center, half, hits, rotation,
             burnableLayers, QueryTriggerInteraction.Collide);
@@ -89,6 +124,8 @@ public class TorchTool : MonoBehaviour
 
         for (int i = 0; i < count; i++)
         {
+            if (hits[i] == flameZone) continue;
+
             var b = hits[i].GetComponentInParent<TorchBurnable>();
             if (b == null || b.IsBurned) continue;
 
@@ -100,13 +137,12 @@ public class TorchTool : MonoBehaviour
 
     private void Update()
     {
-        EnsureFlame();
+        EnsureParts();
 
         bool bothMet = ToolSelected() && GestureOn();
 
-        // Flame is on whenever the torch is equipped AND the gesture is held
-        if (flameVisual != null && flameVisual.activeSelf != bothMet)
-            flameVisual.SetActive(bothMet);
+        // Flame + sound are on whenever the torch is equipped AND the gesture is held
+        SetFlame(bothMet);
 
         if (!ToolSelected())
         {
@@ -148,9 +184,10 @@ public class TorchTool : MonoBehaviour
                 ResetProgress();
             }
         }
+
         if (debugLogs && Time.frameCount % 30 == 0)
             Debug.Log($"Torch | toolSelected={ToolSelected()} gesture={GestureOn()} " +
-                      $"flame={(flameVisual != null)} target={(target != null ? target.name : "none")} heat={heatTimer:F1}");
+                      $"zone={(flameZone != null)} target={(target != null ? target.name : "none")} heat={heatTimer:F1}");
     }
 
     private void ClearTarget()
@@ -169,13 +206,10 @@ public class TorchTool : MonoBehaviour
 
     private void OnDrawGizmosSelected()
     {
-        if (controller == null) return;
-        controller.GetToolZone(controller.torchVisual, zoneCenterOffset, zoneHalfExtents, true,
-            out Vector3 center, out Vector3 half, out Quaternion rotation);
+        if (flameZone == null) return;
+        GetZone(out Vector3 center, out Vector3 half, out Quaternion rotation);
         Gizmos.color = new Color(1f, 0.5f, 0f);
         Gizmos.matrix = Matrix4x4.TRS(center, rotation, Vector3.one);
         Gizmos.DrawWireCube(Vector3.zero, half * 2f);
     }
-
-
 }
