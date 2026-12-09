@@ -787,7 +787,12 @@ public class BoltTutorialDirector : MonoBehaviour
         if (redCable != null) redCable.onCut.AddListener(OnCableCut);
         if (cardboardBox != null) cardboardBox.onCut.AddListener(OnBoxSliced);
         if (glassBeaker != null) glassBeaker.onNailDone.AddListener(OnBeakerSmashed);
-        if (steelPadlock != null) steelPadlock.onBurn.AddListener(OnPadlockMelted);
+        if (steelPadlock != null)
+        {
+            // The slag puddle is a child of the padlock: keep the object so OnPadlockMelted can show it
+            steelPadlock.destroyOnBurn = false;
+            steelPadlock.onBurn.AddListener(OnPadlockMelted);
+        }
     }
 
     private void OnToolProgress(float progress)

@@ -10,10 +10,18 @@ public class ScissorsTool : MonoBehaviour
 
     [Header("Snip detection (degrees between index and middle finger)")]
     [Tooltip("Fingers must open past this to arm a snip")]
-    [SerializeField] private float openAngle = 20f;
+    [SerializeField] private float snipOpenAngle = 14f;
     [Tooltip("Fingers must close below this to complete the snip")]
-    [SerializeField] private float closeAngle = 8f;
-    [SerializeField] private float minSnipInterval = 0.1f;
+    [SerializeField] private float snipCloseAngle = 9f;
+    [Tooltip("A snip also counts when the fingers close by this share of how wide they were opened (0.5 = half way)")]
+    [Range(0.2f, 0.9f)] [SerializeField] private float snipCloseRatio = 0.5f;
+    [SerializeField] private float minSnipInterval = 0.12f;
+    [Tooltip("The scissors gesture may drop out for this long (e.g. while the fingers snap shut) without cancelling a snip")]
+    [SerializeField] private float gestureGrace = 0.35f;
+    [Tooltip("The cable stays targeted for this long after the zone slips off it, so tracking jitter does not reset progress")]
+    [SerializeField] private float targetGrace = 0.5f;
+    [Tooltip("Added around the cut zone on every side (meters)")]
+    [SerializeField] private float zonePadding = 0.02f;
 
     [Header("Cutting")]
     [SerializeField] private int snipsRequired = 3;
@@ -47,6 +55,9 @@ public class ScissorsTool : MonoBehaviour
     private int snipCount;
     private float lastSnipTime = -999f;
     private bool armed;           // fingers have been opened wide
+    private float peakAngle;      // widest opening since armed
+    private float lastGestureTime = -999f;
+    private float targetLostTime = -1f;
     private float openValue;
     private bool hasTrigger, hasFloat;
 
@@ -96,7 +107,11 @@ public class ScissorsTool : MonoBehaviour
             return;
         }
 
-        bool bothMet = GestureOn();
+        bool gestureNow = GestureOn();
+        if (gestureNow) lastGestureTime = Time.time;
+        // Closing the fingers fast can make the classifier drop the gesture for a frame or two,
+        // so a recent scissors gesture still counts.
+        bool bothMet = gestureNow || Time.time - lastGestureTime <= gestureGrace;
         float angle = 0f;
         bool haveAngle = bothMet &&
                          gestureSystem.TryGetMetrics(controller.prostheticSide, out HandPoseMetrics m) &&
@@ -107,27 +122,39 @@ public class ScissorsTool : MonoBehaviour
 
         // Target detection
         ScissorsCuttable found = FindTarget();
+        if (found != null) targetLostTime = -1f;
+        if (found == null && target != null && !target.IsCut)
+        {
+            // Keep the current target for a moment instead of dropping it on the first missed frame
+            if (targetLostTime < 0f) targetLostTime = Time.time;
+            if (Time.time - targetLostTime <= targetGrace) found = target;
+        }
         if (found != target)
         {
             ClearTarget();
             target = found;
+            targetLostTime = -1f;
         }
         if (target != null) target.SetCutting(bothMet);
 
         if (!haveAngle)
         {
-            armed = false;
+            if (!bothMet) armed = false;
             return;
         }
 
         // Snip state machine: open wide -> close = one snip
-        if (angle >= openAngle)
+        if (angle >= snipOpenAngle)
         {
+            if (!armed) peakAngle = angle;
             armed = true;
+            peakAngle = Mathf.Max(peakAngle, angle);
         }
-        else if (armed && angle <= closeAngle && Time.time - lastSnipTime >= minSnipInterval)
+        else if (armed && Time.time - lastSnipTime >= minSnipInterval &&
+                 (angle <= snipCloseAngle || angle <= peakAngle * snipCloseRatio))
         {
             armed = false;
+            peakAngle = 0f;
             lastSnipTime = Time.time;
             RegisterSnip();
         }
@@ -167,7 +194,7 @@ public class ScissorsTool : MonoBehaviour
     {
         if (!hasFloat || animator == null || !animator.isActiveAndEnabled) return;
 
-        float targetOpen = Mathf.InverseLerp(closeAngle, openAngle, angle);
+        float targetOpen = Mathf.InverseLerp(snipCloseAngle, snipOpenAngle, angle);
         openValue = Mathf.Lerp(openValue, targetOpen, 1f - Mathf.Exp(-openSmoothing * Time.deltaTime));
         animator.SetFloat(openFloat, openValue);
     }
@@ -177,6 +204,7 @@ public class ScissorsTool : MonoBehaviour
         // The zone points where the hand points and covers the blades
         controller.GetToolZone(controller.scissorsVisual, zoneCenterOffset, zoneHalfExtents, false,
             out Vector3 center, out Vector3 half, out Quaternion rotation);
+        half += Vector3.one * zonePadding;
 
         int count = Physics.OverlapBoxNonAlloc(center, half, hits, rotation,
             cuttableLayers, QueryTriggerInteraction.Collide);
