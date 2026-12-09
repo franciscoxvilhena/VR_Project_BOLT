@@ -155,11 +155,11 @@ namespace VRPrototype
 
             if (GetComponentInChildren<ForearmButton>() == null)
             {
-                CreateForearmButton("Button_Scissors", ProstheticTool.Scissors, new Vector3(-0.025f, 0.03f, -0.04f), new Color(0.55f, 0.76f, 0.29f));
-                CreateForearmButton("Button_Hammer", ProstheticTool.Hammer, new Vector3(0.025f, 0.03f, -0.04f), new Color(0.2f, 0.75f, 0.9f));
-                CreateForearmButton("Button_Knife", ProstheticTool.Knife, new Vector3(-0.025f, 0.03f, -0.08f), new Color(0.9f, 0.15f, 0.15f));
-                CreateForearmButton("Button_Torch", ProstheticTool.Torch, new Vector3(0.025f, 0.03f, -0.08f), new Color(1f, 0.6f, 0f));
-                CreateForearmButton("Button_ResetHand", ProstheticTool.None, new Vector3(0f, 0.03f, -0.12f), new Color(0.8f, 0.8f, 0.8f));
+                CreateForearmButton("Button_Scissors", ProstheticTool.Scissors, new Vector3(-0.026f, 0.03f, -0.045f), new Color(0.55f, 0.76f, 0.29f));
+                CreateForearmButton("Button_Hammer", ProstheticTool.Hammer, new Vector3(0.026f, 0.03f, -0.045f), new Color(0.2f, 0.75f, 0.9f));
+                CreateForearmButton("Button_Knife", ProstheticTool.Knife, new Vector3(-0.026f, 0.03f, -0.092f), new Color(0.9f, 0.15f, 0.15f));
+                CreateForearmButton("Button_Torch", ProstheticTool.Torch, new Vector3(0.026f, 0.03f, -0.092f), new Color(1f, 0.6f, 0f));
+                CreateForearmButton("Button_ResetHand", ProstheticTool.None, new Vector3(0f, 0.03f, -0.138f), new Color(0.8f, 0.8f, 0.8f));
             }
         }
 
@@ -203,7 +203,7 @@ namespace VRPrototype
             btnObj.name = objName;
             btnObj.transform.SetParent(anchorRoot, false);
             btnObj.transform.localPosition = localPos;
-            btnObj.transform.localScale = new Vector3(0.03f, 0.008f, 0.03f);
+            btnObj.transform.localScale = new Vector3(0.036f, 0.005f, 0.036f);
 
             Collider col = btnObj.GetComponent<Collider>();
             if (col != null)

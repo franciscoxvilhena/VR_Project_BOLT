@@ -1,0 +1,356 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+public class BoltFactoryAtmosphere : MonoBehaviour
+{
+    public Color emergencyRedColor = new Color(1f, 0.14f, 0.08f, 1f);
+    public float emergencyPulseSpeed = 1.35f;
+    public float emergencyMinIntensity = 0.18f;
+    public float emergencyMaxIntensity = 1.25f;
+    public float postVolumeBlendSpeed = 1.1f;
+
+    private bool isActivated;
+    private GameObject rigRoot;
+    private GameObject postVolumeObj;
+    private Volume postVolume;
+    private VolumeProfile runtimeProfile;
+    private Light furnaceCoreLight;
+    private float furnaceBaseIntensity = 4f;
+    private readonly List<Material> beaconMaterials = new List<Material>();
+    private readonly List<Light> beaconLights = new List<Light>();
+    private readonly List<Material> runtimeMaterials = new List<Material>();
+    private readonly List<Texture2D> runtimeTextures = new List<Texture2D>();
+
+    private void Start()
+    {
+        if (!isActivated && FindAnyObjectByType<BoltTutorialDirector>() == null)
+        {
+            GameObject factory = GameObject.Find("BOLT_Factory");
+            if (factory == null)
+                factory = GameObject.Find("BOLT_FactoryRoom");
+            if (factory != null)
+                ActivateForFactory(factory);
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (rigRoot != null)
+            Destroy(rigRoot);
+        if (postVolumeObj != null)
+            Destroy(postVolumeObj);
+        if (runtimeProfile != null)
+            Destroy(runtimeProfile);
+
+        for (int i = 0; i < runtimeMaterials.Count; i++)
+        {
+            if (runtimeMaterials[i] != null)
+                Destroy(runtimeMaterials[i]);
+        }
+        runtimeMaterials.Clear();
+        beaconMaterials.Clear();
+        beaconLights.Clear();
+
+        for (int i = 0; i < runtimeTextures.Count; i++)
+        {
+            if (runtimeTextures[i] != null)
+                Destroy(runtimeTextures[i]);
+        }
+        runtimeTextures.Clear();
+    }
+
+    public void ActivateForFactory(GameObject factoryRoot)
+    {
+        if (isActivated)
+            return;
+        isActivated = true;
+
+        Vector3 center = factoryRoot != null ? factoryRoot.transform.position : transform.position;
+        rigRoot = new GameObject("BOLT_FactoryAtmosphereRig");
+        rigRoot.transform.position = center;
+
+        beaconMaterials.Clear();
+        beaconLights.Clear();
+
+        if (factoryRoot != null)
+        {
+            Light[] lights = factoryRoot.GetComponentsInChildren<Light>(true);
+            for (int i = 0; i < lights.Length; i++)
+            {
+                if (lights[i] != null && lights[i].name.IndexOf("FurnaceCore", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    furnaceCoreLight = lights[i];
+                    furnaceBaseIntensity = furnaceCoreLight.intensity;
+                    break;
+                }
+            }
+
+            Renderer[] renderers = factoryRoot.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer rend = renderers[i];
+                if (rend == null)
+                    continue;
+
+                Material[] shared = rend.sharedMaterials;
+                bool hasAlarmMat = false;
+                bool hasBeaconMat = false;
+                for (int m = 0; m < shared.Length; m++)
+                {
+                    if (shared[m] == null)
+                        continue;
+                    if (shared[m].name.IndexOf("M_Beacon_Red", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        hasAlarmMat = true;
+                        hasBeaconMat = true;
+                    }
+                    else if (shared[m].name.IndexOf("M_Cam_Red", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        hasAlarmMat = true;
+                    }
+                }
+
+                if (!hasAlarmMat)
+                    continue;
+
+                Material[] mats = rend.materials;
+                for (int m = 0; m < mats.Length; m++)
+                {
+                    if (mats[m] == null)
+                        continue;
+                    if (mats[m].name.IndexOf("M_Beacon_Red", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        mats[m].name.IndexOf("M_Cam_Red", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        mats[m].EnableKeyword("_EMISSION");
+                        beaconMaterials.Add(mats[m]);
+                        runtimeMaterials.Add(mats[m]);
+                    }
+                }
+
+                if (hasBeaconMat && beaconLights.Count < 6)
+                {
+                    GameObject lampObj = new GameObject("FactoryLampLight_" + beaconLights.Count);
+                    lampObj.transform.SetParent(rigRoot.transform, false);
+                    lampObj.transform.position = rend.bounds.center;
+                    Light lampLight = lampObj.AddComponent<Light>();
+                    lampLight.type = LightType.Point;
+                    lampLight.color = emergencyRedColor;
+                    lampLight.range = 5.5f;
+                    lampLight.intensity = emergencyMinIntensity;
+                    lampLight.shadows = LightShadows.None;
+                    beaconLights.Add(lampLight);
+                }
+            }
+        }
+
+        if (beaconLights.Count == 0)
+        {
+            GameObject fallbackObj = new GameObject("FactoryLampLight_Fallback");
+            fallbackObj.transform.SetParent(rigRoot.transform, false);
+            fallbackObj.transform.position = center + new Vector3(0f, 4.2f, 0f);
+            Light fallbackLight = fallbackObj.AddComponent<Light>();
+            fallbackLight.type = LightType.Point;
+            fallbackLight.color = emergencyRedColor;
+            fallbackLight.range = 10f;
+            fallbackLight.intensity = emergencyMinIntensity;
+            fallbackLight.shadows = LightShadows.None;
+            beaconLights.Add(fallbackLight);
+        }
+
+        GameObject fillObj = new GameObject("FactoryFill_CoolSteel");
+        fillObj.transform.SetParent(rigRoot.transform, false);
+        fillObj.transform.position = center + new Vector3(1.0f, 3.6f, -3.2f);
+        Light fillLight = fillObj.AddComponent<Light>();
+        fillLight.type = LightType.Point;
+        fillLight.color = new Color(0.30f, 0.58f, 0.86f, 1f);
+        fillLight.intensity = 2.4f;
+        fillLight.range = 16f;
+        fillLight.shadows = LightShadows.None;
+
+        CreateFloatingMotes(rigRoot.transform, center + new Vector3(1.5f, 2.2f, 0f));
+        SetupPostProcessing();
+        ApplyIndustrialEnvironment();
+    }
+
+    private void CreateFloatingMotes(Transform parent, Vector3 worldPos)
+    {
+        GameObject psObj = new GameObject("FactoryDustMotes");
+        psObj.transform.SetParent(parent, false);
+        psObj.transform.position = worldPos;
+
+        ParticleSystem ps = psObj.AddComponent<ParticleSystem>();
+        var main = ps.main;
+        main.loop = true;
+        main.playOnAwake = true;
+        main.duration = 6f;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(4.5f, 8.5f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(0.03f, 0.10f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.014f, 0.032f);
+        main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.58f, 0.34f, 0.48f), new Color(0.72f, 0.86f, 1f, 0.38f));
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.maxParticles = 90;
+
+        var emission = ps.emission;
+        emission.rateOverTime = 14f;
+
+        var shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Box;
+        shape.scale = new Vector3(8f, 4f, 8f);
+
+        var vel = ps.velocityOverLifetime;
+        vel.enabled = true;
+        vel.space = ParticleSystemSimulationSpace.World;
+        vel.x = new ParticleSystem.MinMaxCurve(-0.04f, 0.04f);
+        vel.y = new ParticleSystem.MinMaxCurve(0.04f, 0.12f);
+        vel.z = new ParticleSystem.MinMaxCurve(-0.04f, 0.04f);
+
+        var col = ps.colorOverLifetime;
+        col.enabled = true;
+        Gradient grad = new Gradient();
+        grad.SetKeys(
+            new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+            new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.75f, 0.25f), new GradientAlphaKey(0.75f, 0.75f), new GradientAlphaKey(0f, 1f) });
+        col.color = grad;
+
+        Texture2D dot = BuildSoftDotTexture();
+        runtimeTextures.Add(dot);
+
+        Shader moteShader = Shader.Find("Sprites/Default");
+        if (moteShader == null)
+            moteShader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+
+        ParticleSystemRenderer rend = psObj.GetComponent<ParticleSystemRenderer>();
+        if (rend != null && moteShader != null)
+        {
+            Material mat = new Material(moteShader);
+            if (mat.HasProperty("_MainTex"))
+                mat.SetTexture("_MainTex", dot);
+            if (mat.HasProperty("_BaseMap"))
+                mat.SetTexture("_BaseMap", dot);
+            rend.sharedMaterial = mat;
+            runtimeMaterials.Add(mat);
+        }
+    }
+
+    private static Texture2D BuildSoftDotTexture()
+    {
+        const int size = 32;
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        float half = (size - 1) * 0.5f;
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float d = Mathf.Sqrt((x - half) * (x - half) + (y - half) * (y - half)) / half;
+                float a = Mathf.Clamp01(1f - d);
+                a *= a;
+                tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+            }
+        }
+        tex.Apply();
+        return tex;
+    }
+
+    private void SetupPostProcessing()
+    {
+        if (Camera.main != null)
+        {
+            UniversalAdditionalCameraData camData = Camera.main.GetUniversalAdditionalCameraData();
+            if (camData != null)
+                camData.renderPostProcessing = true;
+        }
+
+        postVolumeObj = new GameObject("BOLT_Factory_AtmosphereVolume");
+        postVolume = postVolumeObj.AddComponent<Volume>();
+        postVolume.isGlobal = true;
+        postVolume.priority = 25f;
+        postVolume.weight = 0f;
+
+        runtimeProfile = ScriptableObject.CreateInstance<VolumeProfile>();
+
+        Tonemapping tone = runtimeProfile.Add<Tonemapping>(true);
+        tone.mode.Override(TonemappingMode.ACES);
+
+        Bloom bloom = runtimeProfile.Add<Bloom>(true);
+        bloom.threshold.Override(0.70f);
+        bloom.intensity.Override(0.80f);
+        bloom.scatter.Override(0.76f);
+        bloom.tint.Override(new Color(1f, 0.94f, 0.90f));
+
+        SplitToning split = runtimeProfile.Add<SplitToning>(true);
+        split.shadows.Override(new Color(0.16f, 0.24f, 0.36f));
+        split.highlights.Override(new Color(1f, 0.85f, 0.76f));
+        split.balance.Override(-12f);
+
+        ColorAdjustments adj = runtimeProfile.Add<ColorAdjustments>(true);
+        adj.postExposure.Override(0.25f);
+        adj.contrast.Override(18f);
+        adj.saturation.Override(15f);
+
+        Vignette vig = runtimeProfile.Add<Vignette>(true);
+        vig.color.Override(new Color(0.08f, 0.015f, 0.015f));
+        vig.intensity.Override(0.25f);
+        vig.smoothness.Override(0.55f);
+
+        FilmGrain grain = runtimeProfile.Add<FilmGrain>(true);
+        grain.type.Override(FilmGrainLookup.Thin1);
+        grain.intensity.Override(0.12f);
+        grain.response.Override(0.8f);
+
+        ChromaticAberration ca = runtimeProfile.Add<ChromaticAberration>(true);
+        ca.intensity.Override(0.05f);
+
+        postVolume.profile = runtimeProfile;
+    }
+
+    private static void ApplyIndustrialEnvironment()
+    {
+        RenderSettings.fog = true;
+        RenderSettings.fogMode = FogMode.ExponentialSquared;
+        RenderSettings.fogColor = new Color(0.06f, 0.055f, 0.068f, 1f);
+        RenderSettings.fogDensity = 0.018f;
+
+        RenderSettings.ambientMode = AmbientMode.Trilight;
+        RenderSettings.ambientSkyColor = new Color(0.13f, 0.17f, 0.23f, 1f);
+        RenderSettings.ambientEquatorColor = new Color(0.11f, 0.12f, 0.15f, 1f);
+        RenderSettings.ambientGroundColor = new Color(0.045f, 0.045f, 0.055f, 1f);
+    }
+
+    private void Update()
+    {
+        if (!isActivated)
+            return;
+
+        if (postVolume != null && postVolume.weight < 1f)
+            postVolume.weight = Mathf.MoveTowards(postVolume.weight, 1f, Time.deltaTime * postVolumeBlendSpeed);
+
+        float wave = Mathf.Pow(0.5f + 0.5f * Mathf.Sin(Time.time * emergencyPulseSpeed), 1.8f);
+
+        RenderSettings.ambientEquatorColor = Color.Lerp(new Color(0.11f, 0.12f, 0.15f, 1f), new Color(0.20f, 0.08f, 0.09f, 1f), wave);
+        RenderSettings.ambientSkyColor = Color.Lerp(new Color(0.13f, 0.17f, 0.23f, 1f), new Color(0.17f, 0.13f, 0.16f, 1f), wave * 0.6f);
+
+        Color emissionCol = emergencyRedColor * Mathf.Lerp(0.45f, 4.6f, wave);
+        for (int i = 0; i < beaconMaterials.Count; i++)
+        {
+            if (beaconMaterials[i] != null && beaconMaterials[i].HasProperty("_EmissionColor"))
+                beaconMaterials[i].SetColor("_EmissionColor", emissionCol);
+        }
+
+        float lightIntensity = Mathf.Lerp(emergencyMinIntensity, emergencyMaxIntensity, wave);
+        for (int i = 0; i < beaconLights.Count; i++)
+        {
+            if (beaconLights[i] != null)
+                beaconLights[i].intensity = lightIntensity;
+        }
+
+        if (furnaceCoreLight != null)
+        {
+            float furnaceWave = 0.84f + 0.32f * Mathf.PerlinNoise(Time.time * 2.2f, 1.7f);
+            furnaceCoreLight.intensity = furnaceBaseIntensity * furnaceWave;
+        }
+    }
+}

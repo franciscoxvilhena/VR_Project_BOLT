@@ -13,6 +13,8 @@ public class HammerNail : MonoBehaviour
     public float sinkPerHit = 0.02f;
     public float hitCooldown = 0.3f;   // stops one swing counting several times
     public float minHitSpeed = 0.3f;   // m/s, set to 0 to disable the speed check
+    public float minSwingSpeed = 0.75f;
+    public float minApproachSpeed = 0.45f;
 
     [Header("Feedback (uses your Outline script)")]
     [SerializeField] private Outline outline;
@@ -25,7 +27,11 @@ public class HammerNail : MonoBehaviour
     private int hits = 0;
     private float lastHitTime = -10f;
     private Vector3 lastHammerPos;
+    private bool hasLastHammerPos;
+    private Vector3 smoothedVelocity;
     private float hammerSpeed;
+    private float recentPeakSpeed;
+    private float recentPeakTime = -10f;
     private GameObject preparedHammer;
 
     void Awake()
@@ -66,16 +72,30 @@ public class HammerNail : MonoBehaviour
             PrepareHammer(tools.hammerVisual);
 
         // Track hammer speed so a slow push doesn't count as a strike
-        if (tools != null && tools.hammerVisual != null)
+        if (tools != null && tools.hammerVisual != null && tools.hammerVisual.activeInHierarchy)
         {
             Vector3 pos = tools.hammerVisual.transform.position;
-            if (Time.deltaTime > 0f)
-                hammerSpeed = (pos - lastHammerPos).magnitude / Time.deltaTime;
+            if (hasLastHammerPos && Time.deltaTime > 0f)
+            {
+                Vector3 rawVel = Vector3.ClampMagnitude((pos - lastHammerPos) / Time.deltaTime, 8f);
+                float blend = 1f - Mathf.Exp(-14f * Time.deltaTime);
+                smoothedVelocity = Vector3.Lerp(smoothedVelocity, rawVel, blend);
+                hammerSpeed = smoothedVelocity.magnitude;
+                if (hammerSpeed >= recentPeakSpeed || Time.time - recentPeakTime > 0.08f)
+                {
+                    recentPeakSpeed = hammerSpeed;
+                    recentPeakTime = Time.time;
+                }
+            }
             lastHammerPos = pos;
+            hasLastHammerPos = true;
         }
         else
         {
+            hasLastHammerPos = false;
+            smoothedVelocity = Vector3.zero;
             hammerSpeed = 0f;
+            recentPeakSpeed = 0f;
         }
     }
 
@@ -100,7 +120,14 @@ public class HammerNail : MonoBehaviour
         if (!other.transform.IsChildOf(tools.hammerVisual.transform)) return;
 
         if (Time.time - lastHitTime < hitCooldown) return;
-        if (hammerSpeed < minHitSpeed) return;
+        float requiredSpeed = Mathf.Max(minHitSpeed, minSwingSpeed);
+        float effectiveSpeed = Time.time - recentPeakTime <= 0.08f ? Mathf.Max(hammerSpeed, recentPeakSpeed) : hammerSpeed;
+        if (effectiveSpeed < requiredSpeed) return;
+
+        Vector3 toTarget = transform.position - tools.hammerVisual.transform.position;
+        float towardSpeed = toTarget.sqrMagnitude > 1e-6f ? Vector3.Dot(smoothedVelocity, toTarget.normalized) : 0f;
+        float downwardSpeed = -smoothedVelocity.y;
+        if (Mathf.Max(towardSpeed, downwardSpeed) < minApproachSpeed) return;
 
         lastHitTime = Time.time;
         Hit();

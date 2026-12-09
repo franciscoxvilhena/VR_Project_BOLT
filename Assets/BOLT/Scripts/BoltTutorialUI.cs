@@ -24,7 +24,7 @@ public class BoltTutorialUI : MonoBehaviour
     public TMP_Text hintTitleText;
     public TMP_Text hintBodyText;
     public Image hintAccentBar;
-    public Color hintActiveColor = new Color(0.15f, 0.9f, 1f, 1f);
+    public Color hintActiveColor = new Color(0.10f, 0.96f, 1f, 1f);
     public Color hintDoneColor = new Color(0.25f, 0.95f, 0.45f, 1f);
     public float hintFadeSpeed = 10f;
 
@@ -54,48 +54,51 @@ public class BoltTutorialUI : MonoBehaviour
             hudDistance = 0.52f;
         transform.localScale = Vector3.one * 0.00092f;
 
-        if (hintAccentBar != null)
-        {
-            accentBaseScale = hintAccentBar.rectTransform.localScale;
-            accentScaleCached = true;
-        }
+        bool subtitleIsChildOfHud = subtitleGroup != null && subtitleGroup.transform.IsChildOf(transform);
 
         if (subtitleGroup != null)
         {
             subtitleGroup.alpha = 0f;
-            RectTransform subRect = subtitleGroup.GetComponent<RectTransform>();
-            if (subRect != null)
+            if (subtitleIsChildOfHud)
             {
-                subRect.anchoredPosition = new Vector2(0f, 92f);
-                subRect.sizeDelta = new Vector2(820f, 136f);
+                RectTransform subRect = subtitleGroup.GetComponent<RectTransform>();
+                if (subRect != null)
+                {
+                    subRect.anchorMin = new Vector2(0.5f, 0f);
+                    subRect.anchorMax = new Vector2(0.5f, 0f);
+                    subRect.pivot = new Vector2(0.5f, 0f);
+                    subRect.anchoredPosition = new Vector2(0f, 32f);
+                    subRect.sizeDelta = new Vector2(700f, 86f);
+                }
+                Image subBg = subtitleGroup.GetComponent<Image>();
+                if (subBg != null)
+                    subBg.color = new Color(0.02f, 0.03f, 0.05f, 0.92f);
             }
-            Image subBg = subtitleGroup.GetComponent<Image>();
-            if (subBg != null)
-                subBg.color = new Color(0.06f, 0.08f, 0.11f, 0.88f);
         }
 
-        if (speakerText != null)
+        if (subtitleIsChildOfHud && speakerText != null)
         {
             RectTransform spRect = speakerText.rectTransform;
             spRect.anchorMin = new Vector2(0.5f, 1f);
             spRect.anchorMax = new Vector2(0.5f, 1f);
             spRect.pivot = new Vector2(0.5f, 1f);
-            spRect.anchoredPosition = new Vector2(0f, -8f);
-            spRect.sizeDelta = new Vector2(780f, 24f);
-            speakerText.fontSize = 18f;
+            spRect.anchoredPosition = new Vector2(0f, -6f);
+            spRect.sizeDelta = new Vector2(660f, 22f);
+            speakerText.fontSize = 15f;
+            speakerText.fontStyle = FontStyles.Bold;
         }
 
-        if (subtitleText != null)
+        if (subtitleIsChildOfHud && subtitleText != null)
         {
             RectTransform txtRect = subtitleText.rectTransform;
             txtRect.anchorMin = Vector2.zero;
             txtRect.anchorMax = Vector2.one;
             txtRect.pivot = new Vector2(0.5f, 0.5f);
-            txtRect.offsetMin = new Vector2(24f, 12f);
-            txtRect.offsetMax = new Vector2(-24f, -34f);
+            txtRect.offsetMin = new Vector2(20f, 10f);
+            txtRect.offsetMax = new Vector2(-20f, -26f);
             subtitleText.enableAutoSizing = true;
-            subtitleText.fontSizeMin = 13f;
-            subtitleText.fontSizeMax = 20f;
+            subtitleText.fontSizeMin = 15f;
+            subtitleText.fontSizeMax = 21f;
             subtitleText.alignment = TextAlignmentOptions.Center;
             subtitleText.margin = Vector4.zero;
         }
@@ -103,8 +106,60 @@ public class BoltTutorialUI : MonoBehaviour
         if (hintGroup != null) hintGroup.alpha = 0f;
         if (hintRect != null)
         {
+            hintRect.anchorMin = new Vector2(0.5f, 1f);
+            hintRect.anchorMax = new Vector2(0.5f, 1f);
+            hintRect.pivot = new Vector2(0.5f, 1f);
             hintRect.anchoredPosition = new Vector2(0f, -58f);
+            hintRect.sizeDelta = new Vector2(760f, 134f);
             hintRect.localScale = Vector3.one * 0.9f;
+
+            Image hintBg = hintRect.GetComponent<Image>();
+            if (hintBg != null)
+                hintBg.color = new Color(0.015f, 0.025f, 0.045f, 0.96f);
+        }
+
+        if (hintAccentBar != null)
+        {
+            RectTransform barRect = hintAccentBar.rectTransform;
+            barRect.anchorMin = new Vector2(0f, 1f);
+            barRect.anchorMax = new Vector2(1f, 1f);
+            barRect.pivot = new Vector2(0.5f, 1f);
+            barRect.anchoredPosition = Vector2.zero;
+            barRect.sizeDelta = new Vector2(0f, 10f);
+            hintAccentBar.color = hintActiveColor;
+            accentBaseScale = barRect.localScale;
+            accentScaleCached = true;
+        }
+
+        if (hintTitleText != null)
+        {
+            RectTransform titleRect = hintTitleText.rectTransform;
+            titleRect.anchorMin = new Vector2(0f, 1f);
+            titleRect.anchorMax = new Vector2(1f, 1f);
+            titleRect.pivot = new Vector2(0.5f, 1f);
+            titleRect.anchoredPosition = new Vector2(0f, -18f);
+            titleRect.sizeDelta = new Vector2(-48f, 38f);
+            hintTitleText.fontSize = 30f;
+            hintTitleText.fontStyle = FontStyles.Bold;
+            hintTitleText.color = new Color(0.28f, 0.98f, 1f, 1f);
+            hintTitleText.alignment = TextAlignmentOptions.Center;
+        }
+
+        if (hintBodyText != null)
+        {
+            RectTransform bodyRect = hintBodyText.rectTransform;
+            bodyRect.anchorMin = Vector2.zero;
+            bodyRect.anchorMax = Vector2.one;
+            bodyRect.pivot = new Vector2(0.5f, 0.5f);
+            bodyRect.offsetMin = new Vector2(28f, 12f);
+            bodyRect.offsetMax = new Vector2(-28f, -58f);
+            hintBodyText.enableAutoSizing = true;
+            hintBodyText.fontSizeMin = 21f;
+            hintBodyText.fontSizeMax = 28f;
+            hintBodyText.fontStyle = FontStyles.Bold;
+            hintBodyText.color = Color.white;
+            hintBodyText.alignment = TextAlignmentOptions.Center;
+            hintBodyText.margin = Vector4.zero;
         }
         if (blackoutGroup != null)
         {
