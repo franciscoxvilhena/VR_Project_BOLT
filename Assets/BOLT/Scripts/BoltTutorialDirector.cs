@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
@@ -60,7 +61,7 @@ public class TutorialStep
     public TutorialEffect effect = TutorialEffect.None;
     public TutorialAction requiredAction = TutorialAction.None;
     public float fallbackDuration = 4.5f;
-    public float postLineDelay = 0.55f;
+    public float postLineDelay = 0.75f;
 }
 
 public class BoltTutorialDirector : MonoBehaviour
@@ -73,6 +74,8 @@ public class BoltTutorialDirector : MonoBehaviour
     public Transform playerHead;
     public HandTransformationController toolController;
     public HandGestureSystem gestureSystem;
+    public BoltWristHoloWheel wristHoloWheel;
+    public BoltFactoryAtmosphere factoryAtmosphere;
     public GameObject tutorialRoomRoot;
 
     [Header("Scene Props")]
@@ -112,6 +115,10 @@ public class BoltTutorialDirector : MonoBehaviour
     public float blackoutBeforeAscentDelay = 0.9f;
     public bool openBlackoutOnArrival = true;
 
+    [Header("Pacing")]
+    public float introSettleDelay = 4.5f;
+    public float postActionDelay = 0.85f;
+
     [Header("Scenario Steps")]
     public List<TutorialStep> steps = new List<TutorialStep>();
 
@@ -128,6 +135,8 @@ public class BoltTutorialDirector : MonoBehaviour
     private TutorialAction activeAction = TutorialAction.None;
     private Vector3 prevHammerPos;
     private bool hasPrevHammerPos;
+    private Vector3 smoothedHammerVel;
+    private float lastHammerFallbackHit = -10f;
     private float activeOutlinePulse;
     private Outline activePropOutline;
     private bool hasShownEquippedHint;
@@ -138,23 +147,37 @@ public class BoltTutorialDirector : MonoBehaviour
     private Transform fallbackRightController;
     private bool spawnedRoomAtRuntime;
     private readonly List<Material> roomRuntimeMaterials = new List<Material>();
+    private ProstheticTool activeRequiredButtonTool = ProstheticTool.None;
+    private ProstheticTool lastHighlightedButtonTool = (ProstheticTool)(-1);
 
     private void Start()
     {
         ResolveReferences();
+        NormalizeToolVisuals();
+        CleanupVisualNoise();
+        if (voiceSource != null)
+        {
+            voiceSource.volume = 1f;
+            voiceSource.spatialBlend = 0.25f;
+            voiceSource.minDistance = 2.5f;
+            voiceSource.maxDistance = 20f;
+        }
         SetupTutorialRoom();
+        ConfigureStaticSubtitleMonitor();
         ArrangeWorkbenchForVR();
 
         if (steps.Count == 0)
             BuildDefaultScenario();
+        SyncEquipStepHints();
 
         HookPropEvents();
         ResetAllProps();
 
         if (bolt != null && playerHead != null)
         {
-            Vector3 startPos = GetPointInFront(1.25f, 0.1f, 0.2f);
+            Vector3 startPos = GetPointInFront(1.45f, 0.12f, 0.16f);
             bolt.TeleportTo(startPos, playerHead.position);
+            bolt.SetEmotion(BoltEmotion.Kind);
         }
 
         tutorialRoutine = StartCoroutine(RunTutorial());
@@ -162,6 +185,8 @@ public class BoltTutorialDirector : MonoBehaviour
 
     private void OnDestroy()
     {
+        activeRequiredButtonTool = ProstheticTool.None;
+        RefreshForearmButtonHighlight(true);
         if (toolController != null) toolController.onToolChanged.RemoveListener(OnToolChanged);
         if (scissorsTool != null)
         {
@@ -203,6 +228,8 @@ public class BoltTutorialDirector : MonoBehaviour
         UpdateTorchFlameAudio();
         UpdateActiveOutlinePulse();
         CheckVrHammerFallback();
+        if (activeRequiredButtonTool != ProstheticTool.None)
+            RefreshForearmButtonHighlight(false);
 
         if (bolt != null && !bolt.IsFlying)
         {
@@ -231,6 +258,9 @@ public class BoltTutorialDirector : MonoBehaviour
         }
 
         if (handTracked)
+            return;
+
+        if (wristHoloWheel != null && wristHoloWheel.IsDesktopPreviewActive)
             return;
 
         if (fallbackRightController == null || !fallbackRightController.gameObject.activeInHierarchy)
@@ -275,6 +305,7 @@ public class BoltTutorialDirector : MonoBehaviour
         if (activeAction != TutorialAction.SmashBeaker || beakerSmashed || glassBeaker == null || toolController == null || gestureSystem == null)
         {
             hasPrevHammerPos = false;
+            smoothedHammerVel = Vector3.zero;
             return;
         }
 
@@ -283,6 +314,7 @@ public class BoltTutorialDirector : MonoBehaviour
         if (!hammerReady)
         {
             hasPrevHammerPos = false;
+            smoothedHammerVel = Vector3.zero;
             return;
         }
 
@@ -297,6 +329,7 @@ public class BoltTutorialDirector : MonoBehaviour
             if (frame == null || !frame.IsTracked)
             {
                 hasPrevHammerPos = false;
+                smoothedHammerVel = Vector3.zero;
                 return;
             }
             if (frame.IsValid(HandJoint.Palm))
@@ -306,25 +339,39 @@ public class BoltTutorialDirector : MonoBehaviour
             else
             {
                 hasPrevHammerPos = false;
+                smoothedHammerVel = Vector3.zero;
                 return;
             }
         }
         else
         {
             hasPrevHammerPos = false;
+            smoothedHammerVel = Vector3.zero;
             return;
         }
 
-        float speed = 0f;
         if (hasPrevHammerPos && Time.deltaTime > 0f)
-            speed = (probePos - prevHammerPos).magnitude / Time.deltaTime;
+        {
+            Vector3 rawVel = Vector3.ClampMagnitude((probePos - prevHammerPos) / Time.deltaTime, 8f);
+            smoothedHammerVel = Vector3.Lerp(smoothedHammerVel, rawVel, 1f - Mathf.Exp(-14f * Time.deltaTime));
+        }
 
         prevHammerPos = probePos;
         hasPrevHammerPos = true;
 
         Vector3 beakerTarget = glassBeaker.transform.position + Vector3.up * 0.1f;
-        if (speed >= 0.12f && Vector3.Distance(probePos, beakerTarget) <= 0.2f)
-            glassBeaker.Hit();
+        if (Time.time - lastHammerFallbackHit >= 0.35f &&
+            Vector3.Distance(probePos, beakerTarget) <= 0.16f &&
+            smoothedHammerVel.magnitude >= 0.75f)
+        {
+            Vector3 toBeaker = beakerTarget - probePos;
+            float toward = toBeaker.sqrMagnitude > 1e-6f ? Vector3.Dot(smoothedHammerVel, toBeaker.normalized) : 0f;
+            if (Mathf.Max(toward, -smoothedHammerVel.y) >= 0.45f)
+            {
+                lastHammerFallbackHit = Time.time;
+                glassBeaker.Hit();
+            }
+        }
     }
 
     private void UpdateTorchFlameAudio()
@@ -385,6 +432,19 @@ public class BoltTutorialDirector : MonoBehaviour
         if (gestureSystem == null)
             gestureSystem = FindAnyObjectByType<HandGestureSystem>();
 
+        if (wristHoloWheel == null)
+            wristHoloWheel = FindAnyObjectByType<BoltWristHoloWheel>(FindObjectsInactive.Include);
+        if (wristHoloWheel == null)
+            wristHoloWheel = gameObject.AddComponent<BoltWristHoloWheel>();
+
+        wristHoloWheel.toolController = toolController;
+        wristHoloWheel.playerHead = playerHead;
+
+        if (factoryAtmosphere == null)
+            factoryAtmosphere = FindAnyObjectByType<BoltFactoryAtmosphere>(FindObjectsInactive.Include);
+        if (factoryAtmosphere == null)
+            factoryAtmosphere = gameObject.AddComponent<BoltFactoryAtmosphere>();
+
         if (gestureSystem != null)
             frameSource = gestureSystem.GetComponent<IHandFrameSource>();
         if (frameSource == null)
@@ -402,6 +462,287 @@ public class BoltTutorialDirector : MonoBehaviour
         {
             glassBeaker.tools = toolController;
             glassBeaker.gestures = gestureSystem;
+            glassBeaker.minHitSpeed = Mathf.Max(glassBeaker.minHitSpeed, 0.75f);
+        }
+    }
+
+    private void NormalizeToolVisuals()
+    {
+        if (toolController == null)
+            return;
+
+        NormalizeSingleToolVisual(toolController.hammerVisual, 0.28f, 0.36f);
+        NormalizeSingleToolVisual(toolController.scissorsVisual, 0.24f, 0.38f);
+        NormalizeSingleToolVisual(toolController.knifeVisual, 0.26f, 0.38f);
+        NormalizeSingleToolVisual(toolController.torchVisual, 0.26f, 0.38f);
+    }
+
+    private void NormalizeSingleToolVisual(GameObject visual, float targetSize, float maxAllowedSize)
+    {
+        if (visual == null)
+            return;
+
+        RepairBrokenToolShaders(visual);
+
+        Transform vt = visual.transform;
+        Bounds localBounds = new Bounds();
+        bool hasBounds = false;
+
+        MeshFilter[] filters = visual.GetComponentsInChildren<MeshFilter>(true);
+        for (int i = 0; i < filters.Length; i++)
+        {
+            MeshFilter mf = filters[i];
+            if (mf == null || mf.sharedMesh == null)
+                continue;
+            EncapsulateMeshBounds(vt, mf.transform, mf.sharedMesh.bounds, ref localBounds, ref hasBounds);
+        }
+
+        SkinnedMeshRenderer[] skins = visual.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+        for (int i = 0; i < skins.Length; i++)
+        {
+            SkinnedMeshRenderer smr = skins[i];
+            if (smr == null || smr.sharedMesh == null)
+                continue;
+            EncapsulateMeshBounds(vt, smr.transform, smr.sharedMesh.bounds, ref localBounds, ref hasBounds);
+        }
+
+        if (!hasBounds)
+            return;
+
+        Vector3 absScale = new Vector3(Mathf.Abs(vt.localScale.x), Mathf.Abs(vt.localScale.y), Mathf.Abs(vt.localScale.z));
+        Vector3 scaledSize = Vector3.Scale(localBounds.size, absScale);
+        float maxDim = Mathf.Max(scaledSize.x, Mathf.Max(scaledSize.y, scaledSize.z));
+
+        if (maxDim > maxAllowedSize && maxDim > 0.0001f)
+        {
+            float factor = targetSize / maxDim;
+            vt.localScale *= factor;
+            Vector3 scaledCenter = Vector3.Scale(localBounds.center, vt.localScale);
+            if (scaledCenter.magnitude > 0.08f)
+                vt.localPosition = toolController.toolOffset - (vt.localRotation * scaledCenter);
+        }
+    }
+
+    private void RepairBrokenToolShaders(GameObject visual)
+    {
+        Shader urpLit = Shader.Find("Universal Render Pipeline/Lit");
+        if (urpLit == null)
+            return;
+
+        Renderer[] renderers = visual.GetComponentsInChildren<Renderer>(true);
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            Renderer rend = renderers[i];
+            if (rend == null)
+                continue;
+
+            Material[] mats = rend.sharedMaterials;
+            bool changed = false;
+            for (int m = 0; m < mats.Length; m++)
+            {
+                Material mat = mats[m];
+                bool broken = mat == null || mat.shader == null ||
+                    string.Equals(mat.shader.name, "Hidden/InternalErrorShader", StringComparison.Ordinal) ||
+                    string.Equals(mat.shader.name, "Standard", StringComparison.Ordinal);
+
+                if (!broken)
+                    continue;
+
+                Color col = new Color(0.22f, 0.24f, 0.28f, 1f);
+                if (mat != null && mat.HasProperty("_Color"))
+                    col = mat.GetColor("_Color");
+                else if (mat != null && mat.HasProperty("_BaseColor"))
+                    col = mat.GetColor("_BaseColor");
+
+                Material fixedMat = new Material(urpLit);
+                fixedMat.SetColor("_BaseColor", col);
+                fixedMat.SetFloat("_Metallic", 0.55f);
+                fixedMat.SetFloat("_Smoothness", 0.50f);
+                roomRuntimeMaterials.Add(fixedMat);
+                mats[m] = fixedMat;
+                changed = true;
+            }
+            if (changed)
+                rend.sharedMaterials = mats;
+        }
+    }
+
+    private static void EncapsulateMeshBounds(Transform visualRoot, Transform meshTransform, Bounds meshBounds, ref Bounds localBounds, ref bool hasBounds)
+    {
+        Vector3 c = meshBounds.center;
+        Vector3 e = meshBounds.extents;
+        for (int i = 0; i < 8; i++)
+        {
+            Vector3 corner = new Vector3(
+                c.x + ((i & 1) == 0 ? -e.x : e.x),
+                c.y + ((i & 2) == 0 ? -e.y : e.y),
+                c.z + ((i & 4) == 0 ? -e.z : e.z));
+            Vector3 inVisual = visualRoot.InverseTransformPoint(meshTransform.TransformPoint(corner));
+            if (!hasBounds)
+            {
+                localBounds = new Bounds(inVisual, Vector3.zero);
+                hasBounds = true;
+            }
+            else
+            {
+                localBounds.Encapsulate(inVisual);
+            }
+        }
+    }
+
+    private void ConfigureStaticSubtitleMonitor()
+    {
+        GameObject monitor = GameObject.Find("BOLT_SubtitleMonitor");
+        if (monitor == null)
+            return;
+
+        Vector3 pos = monitor.transform.position;
+        pos.y = 1.86f;
+        monitor.transform.position = pos;
+
+        Transform bodyTr = monitor.transform.Find("Monitor_Body");
+        if (bodyTr != null)
+        {
+            bodyTr.localPosition = new Vector3(0f, 0f, 0.035f);
+            bodyTr.localScale = new Vector3(3.42f, 0.78f, 0.07f);
+        }
+
+        Transform topTrimTr = monitor.transform.Find("Monitor_TopTrim");
+        if (topTrimTr != null)
+        {
+            topTrimTr.localPosition = new Vector3(0f, 0.402f, 0.025f);
+            topTrimTr.localScale = new Vector3(3.44f, 0.024f, 0.085f);
+        }
+
+        Transform botTrimTr = monitor.transform.Find("Monitor_BottomTrim");
+        if (botTrimTr != null)
+        {
+            botTrimTr.localPosition = new Vector3(0f, -0.402f, 0.025f);
+            botTrimTr.localScale = new Vector3(3.44f, 0.024f, 0.085f);
+        }
+
+        Transform canvasTr = monitor.transform.Find("SubtitleMonitorCanvas");
+        if (canvasTr != null)
+        {
+            RectTransform canvasRect = canvasTr.GetComponent<RectTransform>();
+            if (canvasRect != null)
+            {
+                canvasRect.localPosition = new Vector3(0f, 0f, -0.006f);
+                canvasRect.sizeDelta = new Vector2(960f, 210f);
+                canvasRect.localScale = Vector3.one * 0.00345f;
+            }
+        }
+
+        if (tutorialUI != null && tutorialUI.subtitleGroup != null && tutorialUI.subtitleGroup.transform.IsChildOf(monitor.transform))
+        {
+            if (tutorialUI.speakerText != null)
+            {
+                RectTransform spRect = tutorialUI.speakerText.rectTransform;
+                spRect.anchoredPosition = new Vector2(0f, -12f);
+                spRect.sizeDelta = new Vector2(900f, 42f);
+                tutorialUI.speakerText.fontSize = 34f;
+                tutorialUI.speakerText.fontStyle = FontStyles.Bold;
+            }
+            if (tutorialUI.subtitleText != null)
+            {
+                RectTransform txtRect = tutorialUI.subtitleText.rectTransform;
+                txtRect.offsetMin = new Vector2(36f, 16f);
+                txtRect.offsetMax = new Vector2(-36f, -58f);
+                tutorialUI.subtitleText.enableAutoSizing = true;
+                tutorialUI.subtitleText.fontSizeMin = 38f;
+                tutorialUI.subtitleText.fontSizeMax = 64f;
+                tutorialUI.subtitleText.fontStyle = FontStyles.Bold;
+            }
+        }
+    }
+
+    private void CleanupVisualNoise()
+    {
+        HandGestureDebugView[] debugViews = FindObjectsByType<HandGestureDebugView>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        for (int i = 0; i < debugViews.Length; i++)
+        {
+            HandGestureDebugView view = debugViews[i];
+            if (view == null)
+                continue;
+            view.showMetrics = false;
+            view.drawLeftHandSkeleton = false;
+            view.drawRightHandSkeleton = false;
+            view.enabled = false;
+        }
+
+        MonoBehaviour[] allBehaviours = FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        for (int i = 0; i < allBehaviours.Length; i++)
+        {
+            MonoBehaviour mb = allBehaviours[i];
+            if (mb == null)
+                continue;
+            if (string.Equals(mb.GetType().Name, "HandVisualizer", StringComparison.Ordinal))
+            {
+                Type t = mb.GetType();
+                var drawProp = t.GetProperty("drawMeshes");
+                if (drawProp != null && drawProp.CanWrite)
+                    drawProp.SetValue(mb, false);
+                var jointsProp = t.GetProperty("debugDrawJoints");
+                if (jointsProp != null && jointsProp.CanWrite)
+                    jointsProp.SetValue(mb, false);
+                mb.enabled = false;
+            }
+        }
+
+        if (playerHead != null)
+        {
+            Transform rigRoot = playerHead.root;
+            MonoBehaviour[] rigBehaviours = rigRoot.GetComponentsInChildren<MonoBehaviour>(true);
+            for (int i = 0; i < rigBehaviours.Length; i++)
+            {
+                MonoBehaviour mb = rigBehaviours[i];
+                if (mb == null)
+                    continue;
+                string typeName = mb.GetType().Name;
+                if (typeName.IndexOf("LineVisual", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    typeName.IndexOf("CurveVisual", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    typeName.IndexOf("Reticle", StringComparison.OrdinalIgnoreCase) >= 0)
+                    mb.enabled = false;
+            }
+
+            Transform[] rigTransforms = rigRoot.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < rigTransforms.Length; i++)
+            {
+                Transform tr = rigTransforms[i];
+                if (tr == null)
+                    continue;
+                if (tr.name.IndexOf("Reticle", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    tr.name.IndexOf("Line Visual", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    tr.name.IndexOf("CurveVisual", StringComparison.OrdinalIgnoreCase) >= 0)
+                    tr.gameObject.SetActive(false);
+            }
+
+            LineRenderer[] rigLines = rigRoot.GetComponentsInChildren<LineRenderer>(true);
+            for (int i = 0; i < rigLines.Length; i++)
+            {
+                LineRenderer lr = rigLines[i];
+                if (lr == null || lr.name.IndexOf("Scan", StringComparison.OrdinalIgnoreCase) >= 0)
+                    continue;
+                lr.enabled = false;
+            }
+        }
+    }
+
+    private void SyncEquipStepHints()
+    {
+        for (int i = 0; i < steps.Count; i++)
+        {
+            TutorialStep step = steps[i];
+            if (step == null)
+                continue;
+            if (step.stepId == "06_Equip_Scissors")
+                step.hintText = "Tap SCISSORS on forearm -> Peace sign";
+            else if (step.stepId == "08_Equip_Knife")
+                step.hintText = "Tap KNIFE on forearm -> Flat hand";
+            else if (step.stepId == "10_Equip_Hammer")
+                step.hintText = "Tap HAMMER on forearm -> Tight fist";
+            else if (step.stepId == "12_Equip_Blowtorch")
+                step.hintText = "Tap TORCH on forearm -> Pistol pose";
         }
     }
 
@@ -412,6 +753,29 @@ public class BoltTutorialDirector : MonoBehaviour
         {
             foreach (Renderer r in oldRoom.GetComponentsInChildren<Renderer>(true))
                 r.enabled = false;
+        }
+
+        GameObject oldFactory = GameObject.Find("RoomFactory1");
+        GameObject factoryRoom = GameObject.Find("BOLT_FactoryRoom");
+        Transform workbenchTr = redCable != null ? redCable.transform.parent : null;
+        if (workbenchTr == null)
+        {
+            GameObject wbObj = GameObject.Find("TutorialWorkbench");
+            if (wbObj != null)
+                workbenchTr = wbObj.transform;
+        }
+        if (oldFactory != null)
+        {
+            foreach (Renderer r in oldFactory.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null)
+                    continue;
+                if (factoryRoom != null && r.transform.IsChildOf(factoryRoom.transform))
+                    continue;
+                if (workbenchTr != null && r.transform.IsChildOf(workbenchTr))
+                    continue;
+                r.enabled = false;
+            }
         }
 
         GameObject rootPlane = GameObject.Find("Plane");
@@ -445,7 +809,9 @@ public class BoltTutorialDirector : MonoBehaviour
             List<Renderer> existingGlitchRenderers = new List<Renderer>();
             foreach (Renderer rend in existingRoom.GetComponentsInChildren<Renderer>(true))
             {
-                if (rend != null && rend.name.IndexOf("Observation_Glass", StringComparison.OrdinalIgnoreCase) < 0)
+                if (rend != null &&
+                    rend.name.IndexOf("Observation_Glass", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    rend.name.IndexOf("Monitor_", StringComparison.OrdinalIgnoreCase) < 0)
                     existingGlitchRenderers.Add(rend);
             }
 
@@ -789,7 +1155,6 @@ public class BoltTutorialDirector : MonoBehaviour
         if (glassBeaker != null) glassBeaker.onNailDone.AddListener(OnBeakerSmashed);
         if (steelPadlock != null)
         {
-            // The slag puddle is a child of the padlock: keep the object so OnPadlockMelted can show it
             steelPadlock.destroyOnBurn = false;
             steelPadlock.onBurn.AddListener(OnPadlockMelted);
         }
@@ -849,8 +1214,43 @@ public class BoltTutorialDirector : MonoBehaviour
             toolSfxSource.PlayOneShot(clip, volume * toolSfxVolume);
     }
 
+    private static ProstheticTool GetRequiredButtonTool(TutorialAction action)
+    {
+        if (action == TutorialAction.EquipScissorsGesture)
+            return ProstheticTool.Scissors;
+        if (action == TutorialAction.EquipKnifeGesture)
+            return ProstheticTool.Knife;
+        if (action == TutorialAction.EquipHammerGesture)
+            return ProstheticTool.Hammer;
+        if (action == TutorialAction.EquipTorchGesture)
+            return ProstheticTool.Torch;
+        return ProstheticTool.None;
+    }
+
+    private void RefreshForearmButtonHighlight(bool force)
+    {
+        ProstheticTool desired = activeRequiredButtonTool;
+        if (desired != ProstheticTool.None && toolController != null && toolController.currentTool == desired)
+            desired = ProstheticTool.None;
+
+        if (!force && desired == lastHighlightedButtonTool)
+            return;
+
+        lastHighlightedButtonTool = desired;
+        if (wristHoloWheel != null)
+            wristHoloWheel.SetHighlightedTool(desired);
+
+        ForearmButton[] buttons = FindObjectsByType<ForearmButton>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            if (buttons[i] != null)
+                buttons[i].isHighlighted = desired != ProstheticTool.None && buttons[i].toolToSelect == desired;
+        }
+    }
+
     private void OnToolChanged(ProstheticTool tool)
     {
+        RefreshForearmButtonHighlight(true);
         PlayToolClip(buttonPressClip, 0.45f);
         if (tool != ProstheticTool.None)
             PlayToolClip(toolMorphClip, 0.45f);
@@ -1080,12 +1480,28 @@ public class BoltTutorialDirector : MonoBehaviour
 
     private IEnumerator RunTutorial()
     {
-        yield return new WaitForSeconds(0.4f);
+        yield return null;
+        CleanupVisualNoise();
+
+        float settleTimer = 0f;
+        while (settleTimer < introSettleDelay)
+        {
+            if (skipRequested)
+            {
+                skipRequested = false;
+                break;
+            }
+            settleTimer += Time.deltaTime;
+            yield return null;
+        }
 
         for (int i = 0; i < steps.Count; i++)
         {
             TutorialStep step = steps[i];
             skipRequested = false;
+
+            activeRequiredButtonTool = GetRequiredButtonTool(step.requiredAction);
+            RefreshForearmButtonHighlight(true);
 
             if (bolt != null)
                 bolt.SetEmotion(step.emotion);
@@ -1134,7 +1550,10 @@ public class BoltTutorialDirector : MonoBehaviour
                 ActivatePropForAction(activeAction);
 
                 if (tutorialUI != null)
+                {
+                    tutorialUI.HideSubtitle();
                     tutorialUI.ShowHint(step.hintTitle, step.hintText);
+                }
 
                 nextRoamStepTime = Time.time + 3.5f;
 
@@ -1161,6 +1580,8 @@ public class BoltTutorialDirector : MonoBehaviour
 
                 activeAction = TutorialAction.None;
                 ActivatePropForAction(TutorialAction.None);
+                activeRequiredButtonTool = ProstheticTool.None;
+                RefreshForearmButtonHighlight(true);
 
                 if (effects != null)
                     effects.PlayStepDone();
@@ -1168,9 +1589,12 @@ public class BoltTutorialDirector : MonoBehaviour
                 if (tutorialUI != null)
                     tutorialUI.ShowHintComplete(step.hintTitle);
 
-                yield return new WaitForSeconds(0.55f);
+                yield return new WaitForSeconds(postActionDelay);
             }
         }
+
+        activeRequiredButtonTool = ProstheticTool.None;
+        RefreshForearmButtonHighlight(true);
 
         if (tutorialUI != null)
             tutorialUI.HideSubtitle();
@@ -1183,13 +1607,13 @@ public class BoltTutorialDirector : MonoBehaviour
 
         string equippedMessage = null;
         if (action == TutorialAction.EquipScissorsGesture && toolController.currentTool == ProstheticTool.Scissors)
-            equippedMessage = "Scissors active! Hold Peace sign (index + middle extended).";
+            equippedMessage = "Scissors ready -> hold Peace sign";
         else if (action == TutorialAction.EquipKnifeGesture && toolController.currentTool == ProstheticTool.Knife)
-            equippedMessage = "Knife active! Hold all fingers flat together.";
+            equippedMessage = "Knife ready -> hold hand flat";
         else if (action == TutorialAction.EquipHammerGesture && toolController.currentTool == ProstheticTool.Hammer)
-            equippedMessage = "Hammer active! Clench your right hand into a tight Fist.";
+            equippedMessage = "Hammer ready -> clench tight fist";
         else if (action == TutorialAction.EquipTorchGesture && toolController.currentTool == ProstheticTool.Torch)
-            equippedMessage = "Blowtorch active! Point index finger out and drop your thumb.";
+            equippedMessage = "Blowtorch ready -> point index, drop thumb";
 
         if (equippedMessage != null)
         {
@@ -1202,6 +1626,8 @@ public class BoltTutorialDirector : MonoBehaviour
     {
         activeAction = TutorialAction.None;
         ActivatePropForAction(TutorialAction.None);
+        activeRequiredButtonTool = ProstheticTool.None;
+        RefreshForearmButtonHighlight(true);
 
         if (voiceSource != null && voiceSource.isPlaying)
             voiceSource.Stop();
@@ -1226,9 +1652,13 @@ public class BoltTutorialDirector : MonoBehaviour
         if (platformRide != null)
         {
             Vector3 startPos = platformRide.transform.position;
-            Vector3 targetPos = platformRide.stops != null && platformRide.stops.Length > 1 && platformRide.stops[1] != null
-                ? platformRide.stops[1].position
-                : startPos + Vector3.up * 23.37f;
+            Vector3 targetPos;
+            if (platformRide.stops != null && platformRide.stops.Length > 2 && platformRide.stops[2] != null)
+                targetPos = platformRide.stops[2].position;
+            else if (platformRide.stops != null && platformRide.stops.Length > 1 && platformRide.stops[1] != null)
+                targetPos = platformRide.stops[1].position;
+            else
+                targetPos = startPos + Vector3.up * 34.69f;
             Vector3 boltOffset = bolt != null ? bolt.transform.position - startPos : Vector3.zero;
 
             float duration = Mathf.Max(0.5f, elevatorAscentDuration);
@@ -1265,6 +1695,8 @@ public class BoltTutorialDirector : MonoBehaviour
         {
             if (effects != null)
                 effects.RestoreAfterElevator();
+            if (factoryAtmosphere != null)
+                factoryAtmosphere.ActivateForFactory(GameObject.Find("BOLT_FactoryRoom"));
             if (tutorialUI != null)
                 tutorialUI.SetBlackout(false);
             if (bolt != null)
@@ -1283,7 +1715,7 @@ public class BoltTutorialDirector : MonoBehaviour
             new TutorialStep
             {
                 stepId = "01_WakeUp_Scan",
-                subtitle = "Good morning, test sub.. excuse me, Patient 404! I am B.O.L.T., your Basic Operational Learning Terminal. Visual sensors nominal? Blink if you can understand me.",
+                subtitle = "I am B.O.L.T. — visual sensors nominal?",
                 emotion = BoltEmotion.Kind,
                 motion = TutorialMotion.FloatCloserToFace,
                 effect = TutorialEffect.FaceScanLaser,
@@ -1292,7 +1724,7 @@ public class BoltTutorialDirector : MonoBehaviour
             new TutorialStep
             {
                 stepId = "02_Welcome_Annex",
-                subtitle = "Excellent. Motor functions in your cerebral cortex haven't turned to mush. That puts you above the facility average. Welcome to the Rehabilitation and Engineering Annex.",
+                subtitle = "Welcome to the Rehabilitation Annex.",
                 emotion = BoltEmotion.Laugh,
                 motion = TutorialMotion.Roam,
                 fallbackDuration = 6.0f
@@ -1300,7 +1732,7 @@ public class BoltTutorialDirector : MonoBehaviour
             new TutorialStep
             {
                 stepId = "03_Recap_Collider",
-                subtitle = "Brief recap: yesterday you decided that getting up close and personal with the Hadron Collider's primary test chamber during a live run was a fantastic idea. Spoiler alert: it wasn't. There was a minor spatial displacement incident.",
+                subtitle = "Yesterday: Hadron Collider incident.",
                 emotion = BoltEmotion.Troll,
                 motion = TutorialMotion.PullBack,
                 fallbackDuration = 7.2f
@@ -1308,9 +1740,9 @@ public class BoltTutorialDirector : MonoBehaviour
             new TutorialStep
             {
                 stepId = "04_Lift_Right_Arm",
-                subtitle = "The good news is, you survived. The bad news is, your right arm was atomized into quarks. It's currently residing somewhere in the fifth dimension. You should be very proud of it. But corporate spared no expense on the replacement. Lift your right arm, please.",
-                hintTitle = "CALIBRATE RIGHT ARM",
-                hintText = "Raise your right mechanical arm in front of you.",
+                subtitle = "New mechanical arm installed. Lift it up.",
+                hintTitle = "RAISE RIGHT ARM",
+                hintText = "Lift your right arm up",
                 emotion = BoltEmotion.Standard,
                 motion = TutorialMotion.FocusRightArm,
                 requiredAction = TutorialAction.RaiseRightArm,
@@ -1319,7 +1751,7 @@ public class BoltTutorialDirector : MonoBehaviour
             new TutorialStep
             {
                 stepId = "05_Arm_Spotlight",
-                subtitle = "Heavy metal. Makes a Swiss Army knife look like a toothpick. We need to calibrate your basic toolset, otherwise you won't even be able to open a soda can without causing structural damage to the building.",
+                subtitle = "Let's calibrate your basic toolset.",
                 emotion = BoltEmotion.Kind,
                 motion = TutorialMotion.FocusRightArm,
                 effect = TutorialEffect.ArmSpotlightOn,
@@ -1328,9 +1760,9 @@ public class BoltTutorialDirector : MonoBehaviour
             new TutorialStep
             {
                 stepId = "06_Equip_Scissors",
-                subtitle = "Let's start simple. Scissors. Activate the \"snip-snip\" protocol. Separate your index and middle fingers.",
+                subtitle = "Scissors: separate index and middle fingers.",
                 hintTitle = "EQUIP SCISSORS",
-                hintText = "Poke the GREEN button on your right forearm and hold a Peace sign.",
+                hintText = "Tap SCISSORS on forearm -> Peace sign",
                 emotion = BoltEmotion.Standard,
                 motion = TutorialMotion.FocusRightArm,
                 effect = TutorialEffect.ArmSpotlightOff,
@@ -1340,9 +1772,9 @@ public class BoltTutorialDirector : MonoBehaviour
             new TutorialStep
             {
                 stepId = "07_Cut_Red_Cable",
-                subtitle = "Elegant. Now, cut that red cable on the table. Just the cable, please. I happen to like this table.",
-                hintTitle = "CUT THE RED CABLE",
-                hintText = "Aim the Scissors at the red cable and snip your fingers 3 times.",
+                subtitle = "Cut the red cable on the table.",
+                hintTitle = "CUT RED CABLE",
+                hintText = "Snip red cable 3 times",
                 emotion = BoltEmotion.Kind,
                 motion = TutorialMotion.PointAtCable,
                 requiredAction = TutorialAction.CutCable,
@@ -1351,9 +1783,9 @@ public class BoltTutorialDirector : MonoBehaviour
             new TutorialStep
             {
                 stepId = "08_Equip_Knife",
-                subtitle = "Success. Next up: the Knife. A practical solution for opening packages or fending off aggressive breakroom appliances. Straighten your hand completely flat, like a blade, and give your wrist a sharp downward flick.",
+                subtitle = "Knife: hold your hand completely flat.",
                 hintTitle = "EQUIP KNIFE",
-                hintText = "Poke the RED button on your right forearm and keep your whole hand flat.",
+                hintText = "Tap KNIFE on forearm -> Flat hand",
                 emotion = BoltEmotion.Troll,
                 motion = TutorialMotion.FocusRightArm,
                 requiredAction = TutorialAction.EquipKnifeGesture,
@@ -1362,9 +1794,9 @@ public class BoltTutorialDirector : MonoBehaviour
             new TutorialStep
             {
                 stepId = "09_Slice_Box",
-                subtitle = "Slice open that cardboard box. Go ahead, there's no bomb inside. Probably.",
-                hintTitle = "SLICE THE CARDBOARD BOX",
-                hintText = "Hold your flat Knife hand against the cardboard box for 2 seconds.",
+                subtitle = "Slice open the cardboard box.",
+                hintTitle = "SLICE BOX",
+                hintText = "Hold blade on box (2s)",
                 emotion = BoltEmotion.Troll,
                 motion = TutorialMotion.PointAtBox,
                 requiredAction = TutorialAction.SliceBox,
@@ -1373,9 +1805,9 @@ public class BoltTutorialDirector : MonoBehaviour
             new TutorialStep
             {
                 stepId = "10_Equip_Hammer",
-                subtitle = "A natural-born cardboard killer. Alright, time for some blunt force trauma. Hammer. Clench your hand into a tight fist.",
+                subtitle = "Hammer: clench a tight fist.",
                 hintTitle = "EQUIP HAMMER",
-                hintText = "Poke the BLUE button on your right forearm and clench a tight Fist.",
+                hintText = "Tap HAMMER on forearm -> Tight fist",
                 emotion = BoltEmotion.Laugh,
                 motion = TutorialMotion.FocusRightArm,
                 requiredAction = TutorialAction.EquipHammerGesture,
@@ -1384,9 +1816,9 @@ public class BoltTutorialDirector : MonoBehaviour
             new TutorialStep
             {
                 stepId = "11_Smash_Beaker",
-                subtitle = "See that glass beaker? I never liked its smug shape. Smash it.",
-                hintTitle = "SMASH THE GLASS BEAKER",
-                hintText = "Keep a tight Fist and swing the Hammer down onto the glass beaker.",
+                subtitle = "Smash the glass beaker.",
+                hintTitle = "SMASH BEAKER",
+                hintText = "Swing fist onto glass beaker",
                 emotion = BoltEmotion.Angry,
                 motion = TutorialMotion.PointAtBeaker,
                 requiredAction = TutorialAction.SmashBeaker,
@@ -1395,9 +1827,9 @@ public class BoltTutorialDirector : MonoBehaviour
             new TutorialStep
             {
                 stepId = "12_Equip_Blowtorch",
-                subtitle = "Oh, yes. Highly therapeutic, isn't it? Finally, for when things get a little too cold in the facility, we have the Blowtorch. Form your hand into a pistol shape. Point your index finger forward and drop your thumb to ignite the pilot light.",
+                subtitle = "Blowtorch: point index, drop thumb.",
                 hintTitle = "EQUIP BLOWTORCH",
-                hintText = "Poke the ORANGE button on your right forearm and make an L-shape gesture.",
+                hintText = "Tap TORCH on forearm -> Pistol pose",
                 emotion = BoltEmotion.Kind,
                 motion = TutorialMotion.FocusRightArm,
                 requiredAction = TutorialAction.EquipTorchGesture,
@@ -1406,9 +1838,9 @@ public class BoltTutorialDirector : MonoBehaviour
             new TutorialStep
             {
                 stepId = "13_Melt_Padlock",
-                subtitle = "Excellent thermal output. Now, see that heavy steel padlock on the table? Melt it down to slag.",
-                hintTitle = "MELT THE STEEL PADLOCK",
-                hintText = "Hold your lit Blowtorch flame on the padlock for 3 seconds.",
+                subtitle = "Melt the heavy steel padlock.",
+                hintTitle = "MELT PADLOCK",
+                hintText = "Hold flame on padlock (3s)",
                 emotion = BoltEmotion.Troll,
                 motion = TutorialMotion.PointAtPadlock,
                 requiredAction = TutorialAction.MeltPadlock,
@@ -1417,7 +1849,7 @@ public class BoltTutorialDirector : MonoBehaviour
             new TutorialStep
             {
                 stepId = "14_Kit_Calibrated",
-                subtitle = "Beautiful. Scissors, a blade, a heavy-duty hammer, and a portable plasma torch. Your \"DIY Post-Collider Survival Kit\" is fully calibrated.",
+                subtitle = "All four tools calibrated.",
                 emotion = BoltEmotion.Kind,
                 motion = TutorialMotion.PullBack,
                 fallbackDuration = 6.0f
@@ -1434,7 +1866,7 @@ public class BoltTutorialDirector : MonoBehaviour
             new TutorialStep
             {
                 stepId = "16_Power_Fluctuation",
-                subtitle = "Oh, ignore that. Just... a minor power fluctuation.",
+                subtitle = "Just a minor power fluctuation.",
                 emotion = BoltEmotion.Standard,
                 motion = TutorialMotion.FloatCloserToFace,
                 fallbackDuration = 3.5f
@@ -1442,7 +1874,7 @@ public class BoltTutorialDirector : MonoBehaviour
             new TutorialStep
             {
                 stepId = "17_Arm_Malfunction",
-                subtitle = "Wait, what are you doing to your— [NO POWER]",
+                subtitle = "Wait — [NO POWER]",
                 emotion = BoltEmotion.Angry,
                 motion = TutorialMotion.FloatCloserToFace,
                 effect = TutorialEffect.ArmMalfunctionBlackout,

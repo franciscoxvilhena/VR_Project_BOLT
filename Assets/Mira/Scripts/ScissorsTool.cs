@@ -18,6 +18,13 @@ public class ScissorsTool : MonoBehaviour
     [SerializeField] private float minSnipInterval = 0.12f;
     [Tooltip("The scissors gesture may drop out for this long (e.g. while the fingers snap shut) without cancelling a snip")]
     [SerializeField] private float gestureGrace = 0.35f;
+    [Tooltip("Extra 3D angle and occlusion tolerance for vertical scissors orientation")]
+    [SerializeField] private bool use3DFingerAngle = true;
+    [SerializeField] private float verticalOpenAngle = 10.5f;
+    [SerializeField] private float verticalCloseAngle = 7.5f;
+    [SerializeField] private float minSnipSwingDelta = 4.5f;
+    [SerializeField] private float verticalGestureGrace = 0.65f;
+    [SerializeField] private float minResetTime = 3.5f;
     [Tooltip("The cable stays targeted for this long after the zone slips off it, so tracking jitter does not reset progress")]
     [SerializeField] private float targetGrace = 0.5f;
     [Tooltip("Added around the cut zone on every side (meters)")]
@@ -56,10 +63,12 @@ public class ScissorsTool : MonoBehaviour
     private float lastSnipTime = -999f;
     private bool armed;           // fingers have been opened wide
     private float peakAngle;      // widest opening since armed
+    private float troughAngle = 999f;
     private float lastGestureTime = -999f;
     private float targetLostTime = -1f;
     private float openValue;
     private bool hasTrigger, hasFloat;
+    private IHandFrameSource frameSource;
 
     private void Awake()
     {
@@ -69,6 +78,13 @@ public class ScissorsTool : MonoBehaviour
             gestureSystem = controller.gestureSystem;
         if (gestureSystem == null)
             gestureSystem = FindAnyObjectByType<HandGestureSystem>();
+
+        if (gestureSystem != null)
+            frameSource = gestureSystem.GetComponent<IHandFrameSource>();
+        if (frameSource == null)
+            frameSource = FindAnyObjectByType<XRHandsFrameSource>();
+        if (frameSource == null)
+            frameSource = FindAnyObjectByType<WebcamHandFrameSource>();
     }
 
     private void Start()
@@ -104,21 +120,30 @@ public class ScissorsTool : MonoBehaviour
         {
             ClearTarget();
             armed = false;
+            peakAngle = 0f;
+            troughAngle = 999f;
             return;
         }
 
-        bool gestureNow = GestureOn();
+        HandPoseMetrics m = default;
+        bool hasMetrics = gestureSystem != null && controller != null &&
+                          gestureSystem.TryGetMetrics(controller.prostheticSide, out m);
+
+        bool gestureNow = GestureOn() || (hasMetrics && IsRelaxedScissorsPose(m));
         if (gestureNow) lastGestureTime = Time.time;
-        // Closing the fingers fast can make the classifier drop the gesture for a frame or two,
-        // so a recent scissors gesture still counts.
-        bool bothMet = gestureNow || Time.time - lastGestureTime <= gestureGrace;
+
+        float effGrace = Mathf.Max(gestureGrace, verticalGestureGrace);
+        bool bothMet = gestureNow || Time.time - lastGestureTime <= effGrace;
+
+        float effOpen = Mathf.Min(snipOpenAngle, verticalOpenAngle);
+        float effClose = Mathf.Max(snipCloseAngle, verticalCloseAngle);
+        float effCloseRatio = Mathf.Max(snipCloseRatio, 0.62f);
+
         float angle = 0f;
-        bool haveAngle = bothMet &&
-                         gestureSystem.TryGetMetrics(controller.prostheticSide, out HandPoseMetrics m) &&
-                         ReadAngle(m, out angle);
+        bool haveAngle = bothMet && hasMetrics && ReadAngle(m, out angle);
 
         debugFingerAngle = angle;
-        UpdateAnimatorOpen(haveAngle ? angle : 0f);
+        UpdateAnimatorOpen(haveAngle ? angle : 0f, effClose, effOpen);
 
         // Target detection
         ScissorsCuttable found = FindTarget();
@@ -139,34 +164,67 @@ public class ScissorsTool : MonoBehaviour
 
         if (!haveAngle)
         {
-            if (!bothMet) armed = false;
+            if (!bothMet)
+            {
+                armed = false;
+                peakAngle = 0f;
+                troughAngle = 999f;
+            }
             return;
         }
 
-        // Snip state machine: open wide -> close = one snip
-        if (angle >= snipOpenAngle)
+        if (!armed)
+            troughAngle = Mathf.Min(troughAngle, angle);
+
+        if (angle >= effOpen || (troughAngle < 900f && angle - troughAngle >= minSnipSwingDelta))
         {
             if (!armed) peakAngle = angle;
             armed = true;
             peakAngle = Mathf.Max(peakAngle, angle);
         }
         else if (armed && Time.time - lastSnipTime >= minSnipInterval &&
-                 (angle <= snipCloseAngle || angle <= peakAngle * snipCloseRatio))
+                 (angle <= effClose || angle <= peakAngle * effCloseRatio || peakAngle - angle >= minSnipSwingDelta))
         {
             armed = false;
             peakAngle = 0f;
+            troughAngle = angle;
             lastSnipTime = Time.time;
             RegisterSnip();
         }
 
-        // Reset progress if the player stops snipping
-        if (snipCount > 0 && Time.time - lastSnipTime > snipResetTime)
+        float effResetTime = Mathf.Max(snipResetTime, minResetTime);
+        if (snipCount > 0 && Time.time - lastSnipTime > effResetTime)
             ResetProgress();
+    }
+
+    private bool IsRelaxedScissorsPose(HandPoseMetrics m)
+    {
+        return m.IndexCurl <= 0.65f &&
+               m.MiddleCurl <= 0.65f &&
+               (m.RingCurl >= 0.40f || m.LittleCurl >= 0.40f);
     }
 
     private bool ReadAngle(HandPoseMetrics m, out float angle)
     {
         angle = m.IndexMiddleAngle;
+
+        if (use3DFingerAngle && frameSource != null && frameSource.IsRunning && controller != null)
+        {
+            HandFrame frame = frameSource.GetFrame(controller.prostheticSide);
+            if (frame != null && frame.IsTracked &&
+                frame.IsValid(HandJoint.IndexProximal) && frame.IsValid(HandJoint.IndexTip) &&
+                frame.IsValid(HandJoint.MiddleProximal) && frame.IsValid(HandJoint.MiddleTip))
+            {
+                Vector3 idx3D = frame.GetPosition(HandJoint.IndexTip) - frame.GetPosition(HandJoint.IndexProximal);
+                Vector3 mid3D = frame.GetPosition(HandJoint.MiddleTip) - frame.GetPosition(HandJoint.MiddleProximal);
+                if (idx3D.sqrMagnitude > 1e-6f && mid3D.sqrMagnitude > 1e-6f)
+                {
+                    float full3DAngle = Vector3.Angle(idx3D, mid3D);
+                    angle = Mathf.Max(angle, full3DAngle);
+                }
+            }
+        }
+
         return true;
     }
 
@@ -190,11 +248,11 @@ public class ScissorsTool : MonoBehaviour
         }
     }
 
-    private void UpdateAnimatorOpen(float angle)
+    private void UpdateAnimatorOpen(float angle, float closeAngle, float openAngle)
     {
         if (!hasFloat || animator == null || !animator.isActiveAndEnabled) return;
 
-        float targetOpen = Mathf.InverseLerp(snipCloseAngle, snipOpenAngle, angle);
+        float targetOpen = Mathf.InverseLerp(closeAngle, openAngle, angle);
         openValue = Mathf.Lerp(openValue, targetOpen, 1f - Mathf.Exp(-openSmoothing * Time.deltaTime));
         animator.SetFloat(openFloat, openValue);
     }

@@ -98,13 +98,13 @@ public class BoltTutorialEffects : MonoBehaviour
             if (defaultRoomAmbientClip != null)
                 roomAmbientSource.clip = defaultRoomAmbientClip;
             roomAmbientSource.pitch = 1f;
-            roomAmbientSource.volume = 0.32f;
+            roomAmbientSource.volume = 0.16f;
             if (!roomAmbientSource.isPlaying)
                 roomAmbientSource.Play();
         }
         if (boltHoverSource != null)
         {
-            boltHoverSource.volume = 0.28f;
+            boltHoverSource.volume = 0.14f;
             if (!boltHoverSource.isPlaying)
                 boltHoverSource.Play();
         }
@@ -252,7 +252,7 @@ public class BoltTutorialEffects : MonoBehaviour
             horrorAmbientSource.volume = 0.08f;
         if (boltHoverSource != null)
         {
-            boltHoverSource.volume = 0.24f;
+            boltHoverSource.volume = 0.14f;
             if (!boltHoverSource.isPlaying)
                 boltHoverSource.Play();
         }
