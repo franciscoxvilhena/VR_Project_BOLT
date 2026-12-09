@@ -544,6 +544,32 @@ MonoBehaviour:
   targetOpenXRApiVersion: 
   required: 0
   customRuntimeLoaderName: 
+--- !u!114 &-5347324576619262995
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 90ae1e8c3c7a542bba339faf2e771c5a, type: 3}
+  m_Name: AndroidXRSupportFeature Standalone
+  m_EditorClassIdentifier: Unity.XR.AndroidOpenXR::UnityEngine.XR.OpenXR.Features.Android.AndroidXRSupportFeature
+  m_enabled: 0
+  nameUi: Android XR Support
+  version: 1.0.0
+  featureIdInternal: com.unity.openxr.feature.androidxr-support
+  openxrExtensionStrings: 
+  company: Unity Technologies
+  priority: 0
+  targetOpenXRApiVersion: 
+  required: 0
+  customRuntimeLoaderName: 
+  optionalFeatures: []
+  symmetricProjection: 0
+  optimizeBufferDiscards: 1
+  multiviewRenderRegionsOptimizationMode: 0
 --- !u!114 &-5315905595658206442
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -652,8 +678,13 @@ MonoBehaviour:
   features:
   - {fileID: 6377669710842822265}
   - {fileID: 6229026785054617773}
+<<<<<<< Updated upstream
   - {fileID: 1986576365923034316}
   - {fileID: 2522269103467227923}
+=======
+  - {fileID: 5969697745192570587}
+  - {fileID: -5347324576619262995}
+>>>>>>> Stashed changes
   - {fileID: 2123921714931319362}
   - {fileID: 4209476717989646089}
   - {fileID: -4925047521749728612}
@@ -663,7 +694,11 @@ MonoBehaviour:
   - {fileID: 5883590123758457344}
   - {fileID: -8431261235074105107}
   - {fileID: 4585395226384290955}
+<<<<<<< Updated upstream
   - {fileID: 5470507444295379846}
+=======
+  - {fileID: 5719617008314899660}
+>>>>>>> Stashed changes
   - {fileID: -7783802032467165267}
   - {fileID: 4489501796090271979}
   - {fileID: 3189995506339937456}
@@ -1197,7 +1232,11 @@ MonoBehaviour:
   - {fileID: -4146083604324506090}
   - {fileID: 7797996916604722121}
   - {fileID: 7258916473131422690}
+<<<<<<< Updated upstream
   - {fileID: 4857286284419532521}
+=======
+  - {fileID: -9150225817474669210}
+>>>>>>> Stashed changes
   - {fileID: -3933182127500835955}
   - {fileID: -472827260836028074}
   - {fileID: 2047786141536572203}
@@ -1208,7 +1247,11 @@ MonoBehaviour:
   - {fileID: -6217102856167183266}
   - {fileID: 2872713677198464934}
   - {fileID: -2824545615774976335}
+<<<<<<< Updated upstream
   - {fileID: 2669403132164916741}
+=======
+  - {fileID: 2158335310007367070}
+>>>>>>> Stashed changes
   - {fileID: 7549707901527450635}
   - {fileID: -457091468652732038}
   - {fileID: -1177546785596731504}
@@ -2382,6 +2425,28 @@ MonoBehaviour:
   targetOpenXRApiVersion: 
   required: 0
   customRuntimeLoaderName: 
+--- !u!114 &5719617008314899660
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6c36843bac48b29469f79baf3c98f9b6, type: 3}
+  m_Name: AndroidXRHandMeshData Standalone
+  m_EditorClassIdentifier: Unity.XR.AndroidOpenXR::UnityEngine.XR.OpenXR.Features.Android.AndroidXRHandMeshData
+  m_enabled: 0
+  nameUi: 'Android XR: Hand Mesh Data'
+  version: 0.1.0
+  featureIdInternal: com.unity.openxr.feature.androidxr-hand-mesh-data
+  openxrExtensionStrings: XR_ANDROID_hand_mesh
+  company: Unity Technologies
+  priority: 0
+  targetOpenXRApiVersion: 
+  required: 0
+  customRuntimeLoaderName: 
 --- !u!114 &5883590123758457344
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2399,6 +2464,28 @@ MonoBehaviour:
   version: 0.1.0
   featureIdInternal: com.unity.openxr.feature.arfoundation-androidxr-raycast
   openxrExtensionStrings: XR_ANDROID_trackables XR_ANDROID_raycast
+  company: Unity Technologies
+  priority: 0
+  targetOpenXRApiVersion: 
+  required: 0
+  customRuntimeLoaderName: 
+--- !u!114 &5969697745192570587
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 12d3bf61b014a48a2b7564c61da9d7ad, type: 3}
+  m_Name: AndroidXRPerformanceMetrics Standalone
+  m_EditorClassIdentifier: Unity.XR.AndroidOpenXR::UnityEngine.XR.OpenXR.Features.Android.AndroidXRPerformanceMetrics
+  m_enabled: 0
+  nameUi: Android XR Performance Metrics
+  version: 0.1.0
+  featureIdInternal: com.unity.openxr.feature.androidxr-performance-metrics
+  openxrExtensionStrings: XR_ANDROID_performance_metrics
   company: Unity Technologies
   priority: 0
   targetOpenXRApiVersion: 
