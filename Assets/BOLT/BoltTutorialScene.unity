@@ -2089,6 +2089,7 @@ GameObject:
   - component: {fileID: 411507414}
   - component: {fileID: 411507413}
   - component: {fileID: 411507412}
+  - component: {fileID: 411507415}
   m_Layer: 0
   m_Name: LabTable
   m_TagString: Untagged
@@ -2189,6 +2190,28 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 411507410}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!95 &411507415
+Animator:
+  serializedVersion: 7
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 411507410}
+  m_Enabled: 1
+  m_Avatar: {fileID: 0}
+  m_Controller: {fileID: 9100000, guid: 66195f37c1d6d01458d40fe233f288a4, type: 2}
+  m_CullingMode: 0
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_AnimatePhysics: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
+  m_WriteDefaultValuesOnDisable: 0
 --- !u!4 &428351850 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 158581217467087907, guid: 3a9a2a95549865641a161ff217918213, type: 3}
@@ -8363,6 +8386,8 @@ MonoBehaviour:
   sinkPerHit: 0
   hitCooldown: 0.3
   minHitSpeed: 0.08
+  minSwingSpeed: 0.75
+  minApproachSpeed: 0.45
   outline: {fileID: 0}
   idleColor: {r: 1, g: 1, b: 1, a: 1}
   hitColor: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
@@ -23162,7 +23187,7 @@ MonoBehaviour:
   m_FallbackScreenDPI: 96
   m_DefaultSpriteDPI: 96
   m_DynamicPixelsPerUnit: 1
-  m_PresetInfoIsWorld: 0
+  m_PresetInfoIsWorld: 1
 --- !u!223 &1021613343
 Canvas:
   m_ObjectHideFlags: 0
@@ -24041,11 +24066,21 @@ MonoBehaviour:
   toolController: {fileID: 0}
   gestureSystem: {fileID: 0}
   wristHoloWheel: {fileID: 1142418083}
+  factoryAtmosphere: {fileID: 0}
   tutorialRoomRoot: {fileID: 491766739}
   redCable: {fileID: 950999088}
   cardboardBox: {fileID: 2074382591}
   glassBeaker: {fileID: 775555305}
   steelPadlock: {fileID: 859766064}
+  scissorsInstructionPrefab: {fileID: 3057538135803198034, guid: b936bbf61b2f2c34e8a06f791f6108f1, type: 3}
+  knifeInstructionPrefab: {fileID: 9196527896506582129, guid: 175754e3f26a34e498147c927eb72574, type: 3}
+  hammerInstructionPrefab: {fileID: 7491888621143136759, guid: 2585544a7a147ee43b8d5e48c0631e60, type: 3}
+  torchInstructionPrefab: {fileID: 4219790132088700755, guid: 45f84efb5fbbeff4fa75b09277351cab, type: 3}
+  instructionDistance: 0.75
+  instructionSide: 0
+  instructionHeight: 0.05
+  instructionDestroyDelay: 0.4
+  flipInstructionFacing: 0
   cableIntactVisual: {fileID: 308477152}
   cableCutVisual: {fileID: 1210345901}
   boxIntactVisual: {fileID: 368025749}
@@ -24524,17 +24559,7 @@ MonoBehaviour:
   toolController: {fileID: 0}
   playerHead: {fileID: 0}
   prostheticSide: 1
-  openFacingThreshold: 0.42
-  closeFacingThreshold: 0.18
-  openGazeThreshold: 0.38
-  closeGazeThreshold: 0.2
-  maxTriggerDistance: 0.78
-  holdOpenGraceTime: 0.45
   selectCooldown: 0.45
-  wheelRadius: 0.092
-  wheelLiftOffset: 0.058
-  wheelForearmBackOffset: 0.032
-  hideLegacyForearmButtons: 1
 --- !u!1001 &1200960796
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -24543,9 +24568,53 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 349123007289084213, guid: 1b6bd7e5d036b1643802ae6dbfbff52a, type: 3}
+      propertyPath: m_Materials.Array.size
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 349123007289084213, guid: 1b6bd7e5d036b1643802ae6dbfbff52a, type: 3}
+      propertyPath: 'm_Materials.Array.data[1]'
+      value: 
+      objectReference: {fileID: 935220640282410765, guid: fe5574cf13e8d294a92d55d55744c19c, type: 3}
     - target: {fileID: 583148607995288137, guid: 1b6bd7e5d036b1643802ae6dbfbff52a, type: 3}
       propertyPath: m_Name
       value: Scissors
+      objectReference: {fileID: 0}
+    - target: {fileID: 612748855918482145, guid: 1b6bd7e5d036b1643802ae6dbfbff52a, type: 3}
+      propertyPath: m_Materials.Array.size
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 612748855918482145, guid: 1b6bd7e5d036b1643802ae6dbfbff52a, type: 3}
+      propertyPath: 'm_Materials.Array.data[1]'
+      value: 
+      objectReference: {fileID: 935220640282410765, guid: fe5574cf13e8d294a92d55d55744c19c, type: 3}
+    - target: {fileID: 1621586889106528739, guid: 1b6bd7e5d036b1643802ae6dbfbff52a, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.70269036
+      objectReference: {fileID: 0}
+    - target: {fileID: 1621586889106528739, guid: 1b6bd7e5d036b1643802ae6dbfbff52a, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: -0.7032151
+      objectReference: {fileID: 0}
+    - target: {fileID: 1621586889106528739, guid: 1b6bd7e5d036b1643802ae6dbfbff52a, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: -0.0768237
+      objectReference: {fileID: 0}
+    - target: {fileID: 1621586889106528739, guid: 1b6bd7e5d036b1643802ae6dbfbff52a, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0.07624219
+      objectReference: {fileID: 0}
+    - target: {fileID: 1621586889106528739, guid: 1b6bd7e5d036b1643802ae6dbfbff52a, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: -77.573
+      objectReference: {fileID: 0}
+    - target: {fileID: 1621586889106528739, guid: 1b6bd7e5d036b1643802ae6dbfbff52a, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: -90.22
+      objectReference: {fileID: 0}
+    - target: {fileID: 1621586889106528739, guid: 1b6bd7e5d036b1643802ae6dbfbff52a, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 90.173
       objectReference: {fileID: 0}
     - target: {fileID: 4474270098211091790, guid: 1b6bd7e5d036b1643802ae6dbfbff52a, type: 3}
       propertyPath: m_LocalPosition.x
@@ -24587,6 +24656,14 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 6376943066200030222, guid: 1b6bd7e5d036b1643802ae6dbfbff52a, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: 559908700706058230, guid: eccc16df38e623c478bfa77774dc1d81, type: 3}
+    - target: {fileID: 9083620540517046918, guid: 1b6bd7e5d036b1643802ae6dbfbff52a, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: -7440360834290826341, guid: fc62557f49670754a869d70f979f8b57, type: 3}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -39598,6 +39675,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1695342517}
   - component: {fileID: 1695342518}
+  - component: {fileID: 1695342519}
   m_Layer: 0
   m_Name: RoomRim_ObservationCyan
   m_TagString: Untagged
@@ -39685,6 +39763,35 @@ Light:
   m_LightUnit: 1
   m_LuxAtDistance: 1
   m_EnableSpotReflector: 1
+--- !u!114 &1695342519
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1695342516}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
+  m_UsePipelineSettings: 1
+  m_AdditionalLightsShadowResolutionTier: 2
+  m_CustomShadowLayers: 0
+  m_LightCookieSize: {x: 1, y: 1}
+  m_LightCookieOffset: {x: 0, y: 0}
+  m_SoftShadowQuality: 0
+  m_RenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_ShadowRenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_Version: 4
+  m_LightLayerMask: 1
+  m_ShadowLayerMask: 1
+  m_RenderingLayers: 1
+  m_ShadowRenderingLayers: 1
 --- !u!1 &1733000282
 GameObject:
   m_ObjectHideFlags: 0
@@ -58328,6 +58435,7 @@ GameObject:
   m_Component:
   - component: {fileID: 2078270413}
   - component: {fileID: 2078270414}
+  - component: {fileID: 2078270415}
   m_Layer: 0
   m_Name: RoomSpot_Workbench
   m_TagString: Untagged
@@ -58415,6 +58523,35 @@ Light:
   m_LightUnit: 1
   m_LuxAtDistance: 1
   m_EnableSpotReflector: 1
+--- !u!114 &2078270415
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2078270412}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
+  m_UsePipelineSettings: 1
+  m_AdditionalLightsShadowResolutionTier: 2
+  m_CustomShadowLayers: 0
+  m_LightCookieSize: {x: 1, y: 1}
+  m_LightCookieOffset: {x: 0, y: 0}
+  m_SoftShadowQuality: 0
+  m_RenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_ShadowRenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_Version: 4
+  m_LightLayerMask: 1
+  m_ShadowLayerMask: 1
+  m_RenderingLayers: 1
+  m_ShadowRenderingLayers: 1
 --- !u!1 &2092139007
 GameObject:
   m_ObjectHideFlags: 0
@@ -58628,7 +58765,7 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 21
+  m_fontSize: 24
   m_fontSizeBase: 21
   m_fontWeight: 400
   m_enableAutoSizing: 1
@@ -63204,6 +63341,12 @@ MonoBehaviour:
   snipCloseRatio: 0.5
   minSnipInterval: 0.1
   gestureGrace: 0.35
+  use3DFingerAngle: 1
+  verticalOpenAngle: 10.5
+  verticalCloseAngle: 7.5
+  minSnipSwingDelta: 4.5
+  verticalGestureGrace: 0.65
+  minResetTime: 3.5
   targetGrace: 0.5
   zonePadding: 0.02
   snipsRequired: 3

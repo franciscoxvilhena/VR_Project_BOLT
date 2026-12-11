@@ -84,6 +84,19 @@ public class BoltTutorialDirector : MonoBehaviour
     public HammerNail glassBeaker;
     public TorchBurnable steelPadlock;
 
+    [Header("Instruction Prefabs (spawn when equip hint shows, destroy when tool is equipped)")]
+    public GameObject scissorsInstructionPrefab;
+    public GameObject knifeInstructionPrefab;
+    public GameObject hammerInstructionPrefab;
+    public GameObject torchInstructionPrefab;
+    public float instructionDistance = 0.75f;
+    public float instructionSide = 0.0f;
+    public float instructionHeight = 0.05f;
+    [Tooltip("Seconds the prefab stays after the tool is equipped.")]
+    public float instructionDestroyDelay = 0.4f;
+    [Tooltip("Tick if the prefab appears mirrored / seen from behind.")]
+    public bool flipInstructionFacing = false;
+
     [Header("Prop Visual States")]
     public GameObject cableIntactVisual;
     public GameObject cableCutVisual;
@@ -148,6 +161,7 @@ public class BoltTutorialDirector : MonoBehaviour
     private bool spawnedRoomAtRuntime;
     private readonly List<Material> roomRuntimeMaterials = new List<Material>();
     private ProstheticTool activeRequiredButtonTool = ProstheticTool.None;
+    private GameObject activeInstruction;
     private ProstheticTool lastHighlightedButtonTool = (ProstheticTool)(-1);
 
     private void Start()
@@ -1190,6 +1204,44 @@ public class BoltTutorialDirector : MonoBehaviour
         }
     }
 
+    private GameObject GetInstructionPrefab(TutorialAction action)
+    {
+        if (action == TutorialAction.EquipScissorsGesture) return scissorsInstructionPrefab;
+        if (action == TutorialAction.EquipKnifeGesture) return knifeInstructionPrefab;
+        if (action == TutorialAction.EquipHammerGesture) return hammerInstructionPrefab;
+        if (action == TutorialAction.EquipTorchGesture) return torchInstructionPrefab;
+        return null;
+    }
+
+    private void SpawnInstruction(TutorialAction action)
+    {
+        DespawnInstruction(true);
+
+        GameObject prefab = GetInstructionPrefab(action);
+        if (prefab == null)
+            return;
+
+        Vector3 pos = GetPointInFront(instructionDistance, instructionSide, instructionHeight);
+        Vector3 away = playerHead != null ? pos - playerHead.position : Vector3.forward;
+        away.y = 0f;
+        if (away.sqrMagnitude < 0.0001f)
+            away = Vector3.forward;
+        if (flipInstructionFacing)
+            away = -away;
+
+        activeInstruction = Instantiate(prefab, pos, Quaternion.LookRotation(away.normalized, Vector3.up));
+        activeInstruction.SetActive(true);
+    }
+
+    private void DespawnInstruction(bool immediate = false)
+    {
+        if (activeInstruction == null)
+            return;
+
+        Destroy(activeInstruction, immediate ? 0f : instructionDestroyDelay);
+        activeInstruction = null;
+    }
+
     private void ActivatePropForAction(TutorialAction action)
     {
         activePropOutline = null;
@@ -1548,6 +1600,7 @@ public class BoltTutorialDirector : MonoBehaviour
                 activeAction = step.requiredAction;
                 hasShownEquippedHint = false;
                 ActivatePropForAction(activeAction);
+                SpawnInstruction(activeAction);
 
                 if (tutorialUI != null)
                 {
@@ -1579,6 +1632,7 @@ public class BoltTutorialDirector : MonoBehaviour
                 }
 
                 activeAction = TutorialAction.None;
+                DespawnInstruction();
                 ActivatePropForAction(TutorialAction.None);
                 activeRequiredButtonTool = ProstheticTool.None;
                 RefreshForearmButtonHighlight(true);

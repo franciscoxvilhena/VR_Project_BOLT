@@ -156,6 +156,7 @@ GameObject:
   - component: {fileID: 6230995321617194449}
   - component: {fileID: 7232547555368006579}
   - component: {fileID: 231013969622061017}
+  - component: {fileID: 2543761656825490258}
   m_Layer: 0
   m_Name: Mechanism Interactable
   m_TagString: Untagged
@@ -215,7 +216,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 4326447520019761114}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 0ad34abafad169848a38072baa96cdb2, type: 3}
   m_Name: 
@@ -373,6 +374,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5d7bef356925965468357a52fc18c216, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::HideHandOnGrab
+  platformRide: {fileID: 0}
   grabInteractable: {fileID: 6230995321617194449}
   rightHandRoot: {fileID: 0}
   renderersToHide:
@@ -387,6 +389,31 @@ MonoBehaviour:
   particlePrefab: {fileID: 0}
   fallSound: {fileID: 8300000, guid: f2a094889a0545e46b708daf58c8cf27, type: 3}
   fallSoundVolume: 1
+--- !u!114 &2543761656825490258
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4326447520019761114}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a44384f041886fe4788d85c03760c054, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VRPrototype.CubeFistGrab
+  gestureSystem: {fileID: 0}
+  rightHand: {fileID: 0}
+  leftHand: {fileID: 0}
+  grabRadius: 0.15
+  errorSound: {fileID: 0}
+  errorVolume: 1
+  errorCooldown: 1
+  onPickedUp:
+    m_PersistentCalls:
+      m_Calls: []
+  onDropped:
+    m_PersistentCalls:
+      m_Calls: []
 --- !u!1 &6145203479867321818
 GameObject:
   m_ObjectHideFlags: 0
