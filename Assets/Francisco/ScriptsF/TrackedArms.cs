@@ -6,12 +6,9 @@ using UnityEngine.XR.Hands;
 
 namespace VRPrototype
 {
-    // Puts the arm model (Resources/Arms.fbx) on both hands and drives its bones from hand tracking.
-    // Gets added automatically next to the hand frame source in any scene that has one.
     public class TrackedArms : MonoBehaviour
     {
         public Transform head;
-        // shoulder position and elbow direction for the right arm, mirrored for the left
         public Vector3 shoulderOffset = new Vector3(0.18f, -0.22f, -0.06f);
         public Vector3 elbowDirection = new Vector3(0.6f, -1f, -0.5f);
         public float bodyTurnSpeed = 4f;
@@ -49,7 +46,6 @@ namespace VRPrototype
         static MonoBehaviour FindSource() =>
             (MonoBehaviour)FindAnyObjectByType<XRHandsFrameSource>() ?? FindAnyObjectByType<WebcamHandFrameSource>();
 
-        // used by HideHandOnGrab when the player loses the hand
         public void SetArmVisible(HandSide side, bool visible) => armVisible[(int)side] = visible;
 
         void Start()
@@ -70,8 +66,6 @@ namespace VRPrototype
             rigs[0] = ArmRig.Build(model.transform, HandSide.Left);
             rigs[1] = ArmRig.Build(model.transform, HandSide.Right);
 
-            // BasicScene has two controllers. Pick the one with the real tool models and make the
-            // other one follow it so there's only one set of forearm buttons.
             var controllers = FindObjectsByType<HandTransformationController>(FindObjectsSortMode.None);
             controller = Array.Find(controllers, c => c.HasCustomToolVisuals())
                       ?? Array.Find(controllers, c => c.gameObject == gameObject)
@@ -99,7 +93,6 @@ namespace VRPrototype
 
         void LateUpdate()
         {
-            // the sample hand meshes can spawn late, so keep checking for them
             if (Time.unscaledTime >= nextHandScan)
             {
                 nextHandScan = Time.unscaledTime + 1f;
@@ -164,11 +157,8 @@ namespace VRPrototype
         }
     }
 
-    // One arm of the model. Only uses tracked joint positions (not rotations), so it works with any
-    // frame source and doesn't care how the model's bones are oriented.
     public class ArmRig
     {
-        // metacarpal -> tip for each finger (HandJoint indices)
         static readonly int[][] Chains =
         {
             new[] { 2, 3, 4, 5 },
@@ -238,10 +228,10 @@ namespace VRPrototype
             }
 
             var r = rig.Renderer;
-            r.updateWhenOffscreen = true;   // bones move far from where the mesh was modelled
-            r.quality = SkinQuality.Bone4;  // low quality levels use 1-2 bones and the knuckles look awful
+            r.updateWhenOffscreen = true;  
+            r.quality = SkinQuality.Bone4; 
             if (r.sharedMaterial != null && r.sharedMaterial.HasProperty("_Cull"))
-                r.material.SetFloat("_Cull", 0f); // some faces point inwards, so draw both sides
+                r.material.SetFloat("_Cull", 0f); 
             r.enabled = false;
 
             var animator = root.GetComponentInChildren<Animator>();
@@ -268,7 +258,6 @@ namespace VRPrototype
                     restScale[chain[k]] = bone.localScale;
                 }
 
-                // fingertip: the leaf bone Blender exports, or a guess if there isn't one
                 Transform distal = bones[chain[last - 1]];
                 restPos[chain[last]] = distal.childCount > 0
                     ? space.InverseTransformPoint(distal.GetChild(0).position)
@@ -278,7 +267,6 @@ namespace VRPrototype
                     restDir[chain[k]] = (restPos[chain[k + 1]] - restPos[chain[k]]).normalized;
             }
 
-            // all the model's metacarpals start at the wrist
             Vector3 wrist = restPos[(int)HandJoint.MiddleMetacarpal];
             Vector3 shoulder = space.InverseTransformPoint(upperArm.position);
             Vector3 elbow = space.InverseTransformPoint(forearm.position);
@@ -302,7 +290,6 @@ namespace VRPrototype
         static Quaternion ForearmFrame(Vector3 dir, Vector3 indexToLittle) =>
             Quaternion.LookRotation(dir, Vector3.Cross(dir, indexToLittle));
 
-        // scale the arm so the middle finger is as long as the tracked one
         public void FitScaleToHand(HandFrame frame, float dt)
         {
             if (!frame.Valid[W]) return;
@@ -340,7 +327,6 @@ namespace VRPrototype
             float upperLen = upperLength * scale;
             float foreLen = foreLength * scale;
 
-            // only the wrist is tracked, the elbow and shoulder are guessed
             Vector3 elbow;
             if (hasBody)
             {
@@ -385,7 +371,7 @@ namespace VRPrototype
                 {
                     int joint = chain[k], next = chain[k + 1];
 
-                    // metacarpals stay on the wrist and just aim at the knuckle, otherwise the palm tears apart
+                
                     Vector3 from = k == 0 ? wrist : frame.Positions[joint];
                     Quaternion delta = parentDelta;
                     if ((k == 0 || frame.Valid[joint]) && frame.Valid[next])
@@ -404,7 +390,6 @@ namespace VRPrototype
             return true;
         }
 
-        // Two-bone IK. The wrist is fixed, so if it's out of reach the shoulder slides towards it instead.
         static void SolveArm(ref Vector3 shoulder, Vector3 wrist, float upperLen, float foreLen, Vector3 pole, out Vector3 elbow)
         {
             Vector3 toWrist = wrist - shoulder;

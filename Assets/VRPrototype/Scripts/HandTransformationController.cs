@@ -219,8 +219,6 @@ namespace VRPrototype
             btn.pressingHand = prostheticSide == HandSide.Right ? HandSide.Left : HandSide.Right;
         }
 
-        // Called by TrackedArms: the arm model is the hand now, so drop the placeholder hand
-        // and move the forearm buttons onto the model's forearm.
         public void UseTrackedArm(Transform forearmAnchor, float buttonHeight)
         {
             normalHandVisual = Replace(normalHandVisual, null);
@@ -235,8 +233,6 @@ namespace VRPrototype
             }
         }
 
-        // Called by TrackedArms when there's a second controller for the same hand: this one drops its
-        // own buttons and placeholders and mirrors the main one, so scripts pointing at either still work.
         public void FollowController(HandTransformationController main)
         {
             if (main == null || main == this) return;
@@ -256,7 +252,6 @@ namespace VRPrototype
             if (currentTool != main.currentTool) TransformHand(main.currentTool);
         }
 
-        // keeps a real model, otherwise destroys the placeholder and uses the replacement
         private static GameObject Replace(GameObject visual, GameObject replacement)
         {
             if (IsCustom(visual)) return visual;
