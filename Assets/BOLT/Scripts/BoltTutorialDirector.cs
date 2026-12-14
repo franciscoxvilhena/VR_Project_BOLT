@@ -128,6 +128,13 @@ public class BoltTutorialDirector : MonoBehaviour
     public float blackoutBeforeAscentDelay = 0.9f;
     public bool openBlackoutOnArrival = true;
 
+    [Header("Interactive Extras & Bossfight")]
+    public BoltBossFightController bossFight;
+    public BoltInteractiveDuck interactiveDuck;
+    public AudioClip[] interruptVoiceClips;
+    public bool enableInterruptReactions = true;
+    public bool startBossFightAfterElevator = true;
+
     [Header("Pacing")]
     public float introSettleDelay = 4.5f;
     public float postActionDelay = 0.85f;
@@ -163,6 +170,12 @@ public class BoltTutorialDirector : MonoBehaviour
     private ProstheticTool activeRequiredButtonTool = ProstheticTool.None;
     private GameObject activeInstruction;
     private ProstheticTool lastHighlightedButtonTool = (ProstheticTool)(-1);
+    private int interruptCount;
+    private int duckPokeCountDuringSpeech;
+    private bool isBoltSpeaking;
+    private float lastDuckGlanceTime = -10f;
+    private Coroutine duckGlanceRoutine;
+    private AudioClip fallbackAngryClip;
 
     private void Start()
     {
@@ -213,6 +226,8 @@ public class BoltTutorialDirector : MonoBehaviour
         if (cardboardBox != null) cardboardBox.onCut.RemoveListener(OnBoxSliced);
         if (glassBeaker != null) glassBeaker.onNailDone.RemoveListener(OnBeakerSmashed);
         if (steelPadlock != null) steelPadlock.onBurn.RemoveListener(OnPadlockMelted);
+        if (interactiveDuck != null) interactiveDuck.onDuckInteracted -= OnDuckInteracted;
+        if (fallbackAngryClip != null) Destroy(fallbackAngryClip);
         if (spawnedRoomAtRuntime && spawnedRoom != null) Destroy(spawnedRoom);
         if (postVolumeObj != null) Destroy(postVolumeObj);
         if (runtimeVolumeProfile != null) Destroy(runtimeVolumeProfile);
@@ -230,7 +245,7 @@ public class BoltTutorialDirector : MonoBehaviour
             playerHead = Camera.main.transform;
 
         Keyboard kb = Keyboard.current;
-        if (kb != null)
+        if (kb != null && (bossFight == null || !bossFight.IsActive))
         {
             if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.f9Key.wasPressedThisFrame)
                 skipRequested = true;
@@ -458,6 +473,13 @@ public class BoltTutorialDirector : MonoBehaviour
             factoryAtmosphere = FindAnyObjectByType<BoltFactoryAtmosphere>(FindObjectsInactive.Include);
         if (factoryAtmosphere == null)
             factoryAtmosphere = gameObject.AddComponent<BoltFactoryAtmosphere>();
+
+        if (bossFight == null)
+            bossFight = FindAnyObjectByType<BoltBossFightController>(FindObjectsInactive.Include);
+        if (bossFight == null)
+            bossFight = gameObject.AddComponent<BoltBossFightController>();
+
+        BuildFallbackAngryClip();
 
         if (gestureSystem != null)
             frameSource = gestureSystem.GetComponent<IHandFrameSource>();
@@ -1152,6 +1174,111 @@ public class BoltTutorialDirector : MonoBehaviour
             glassBeaker.transform.localPosition = new Vector3(-0.04f, 0.82f, -0.18f);
         if (steelPadlock != null)
             steelPadlock.transform.localPosition = new Vector3(-0.08f, 0.82f, -0.50f);
+
+        if (interactiveDuck == null)
+            interactiveDuck = BoltInteractiveDuck.SpawnOnWorkbench(workbench, toolController, gestureSystem, playerHead);
+        if (interactiveDuck != null)
+        {
+            interactiveDuck.onDuckInteracted -= OnDuckInteracted;
+            interactiveDuck.onDuckInteracted += OnDuckInteracted;
+        }
+    }
+
+    private void BuildFallbackAngryClip()
+    {
+        if (fallbackAngryClip != null)
+            return;
+
+        int sr = 22050;
+        float dur = 0.42f;
+        int len = Mathf.CeilToInt(sr * dur);
+        float[] data = new float[len];
+        float phase = 0f;
+        for (int i = 0; i < len; i++)
+        {
+            float t = (float)i / len;
+            float env = Mathf.Sin(t * Mathf.PI);
+            float f = Mathf.Lerp(540f, 180f, t) + Mathf.Sin(t * 75f) * 85f;
+            phase += 2f * Mathf.PI * f / sr;
+            data[i] = Mathf.Clamp(Mathf.Sin(phase) * 2.1f, -0.8f, 0.8f) * env * 0.42f;
+        }
+        fallbackAngryClip = AudioClip.Create("BoltAngryBuzz", len, 1, sr, false);
+        fallbackAngryClip.SetData(data, 0);
+    }
+
+    private void OnDuckInteracted(string kind)
+    {
+        if (!isBoltSpeaking || bolt == null || interactiveDuck == null)
+            return;
+
+        duckPokeCountDuringSpeech++;
+        if (duckPokeCountDuringSpeech < 2 || Time.time - lastDuckGlanceTime < 3.2f)
+            return;
+
+        lastDuckGlanceTime = Time.time;
+        if (duckGlanceRoutine != null)
+            StopCoroutine(duckGlanceRoutine);
+        duckGlanceRoutine = StartCoroutine(DuckGlanceRoutine());
+    }
+
+    private IEnumerator DuckGlanceRoutine()
+    {
+        Transform prevLook = activeLookTarget;
+        if (interactiveDuck != null)
+            activeLookTarget = interactiveDuck.transform;
+        if (bolt != null)
+            bolt.SetEmotion(duckPokeCountDuringSpeech % 4 == 0 ? BoltEmotion.Sad : BoltEmotion.Troll);
+        yield return new WaitForSeconds(1.6f);
+        activeLookTarget = prevLook != null ? prevLook : playerHead;
+        duckGlanceRoutine = null;
+    }
+
+    private IEnumerator PlayInterruptReactionRoutine()
+    {
+        interruptCount++;
+        if (bolt != null)
+        {
+            bolt.SetEmotion(BoltEmotion.Angry);
+            bolt.FlyTo(GetPointInFront(0.86f, 0f, 0.08f), playerHead);
+        }
+
+        string line;
+        if (interruptCount == 1)
+            line = "Hey! I wasn't finished talking!";
+        else if (interruptCount == 2)
+            line = "Seriously?! Let me finish my sentence!";
+        else
+            line = "Fine! Do everything yourself, speedrunner!";
+
+        if (tutorialUI != null)
+            tutorialUI.ShowSubtitle("B.O.L.T.", line);
+
+        AudioClip clip = null;
+        if (interruptVoiceClips != null && interruptVoiceClips.Length > 0)
+            clip = interruptVoiceClips[(interruptCount - 1) % interruptVoiceClips.Length];
+        if (clip == null)
+            clip = fallbackAngryClip != null ? fallbackAngryClip : (effects != null ? effects.glitchScreechClip : null);
+
+        if (voiceSource != null && clip != null)
+        {
+            voiceSource.clip = clip;
+            voiceSource.Play();
+        }
+
+        float wait = clip != null && clip.length > 0.8f ? Mathf.Min(clip.length + 0.35f, 2.6f) : 1.75f;
+        float t = 0f;
+        while (t < wait)
+        {
+            if (skipRequested)
+            {
+                skipRequested = false;
+                if (voiceSource != null && voiceSource.isPlaying)
+                    voiceSource.Stop();
+                break;
+            }
+            t += Time.deltaTime;
+            yield return null;
+        }
     }
 
     private void HookPropEvents()
@@ -1569,12 +1696,27 @@ public class BoltTutorialDirector : MonoBehaviour
             if (tutorialUI != null)
                 tutorialUI.ShowSubtitle("B.O.L.T.", step.subtitle);
 
+            bool hasAction = step.requiredAction != TutorialAction.None && step.effect != TutorialEffect.ArmMalfunctionBlackout;
+            bool alreadyMetAtStart = hasAction && IsActionMet(step.requiredAction);
+            bool interruptedEarly = false;
+
+            if (hasAction)
+            {
+                activeAction = step.requiredAction;
+                hasShownEquippedHint = false;
+                ActivatePropForAction(activeAction);
+                SpawnInstruction(activeAction);
+                if (tutorialUI != null)
+                    tutorialUI.ShowHint(step.hintTitle, step.hintText);
+            }
+
             if (voiceSource != null && step.voiceClip != null)
             {
                 voiceSource.clip = step.voiceClip;
                 voiceSource.Play();
             }
 
+            isBoltSpeaking = true;
             float timer = 0f;
             while (timer < clipWait)
             {
@@ -1585,9 +1727,31 @@ public class BoltTutorialDirector : MonoBehaviour
                         voiceSource.Stop();
                     break;
                 }
+
+                if (hasAction)
+                {
+                    UpdateEquipStepDynamicHint(step.requiredAction);
+                    if (enableInterruptReactions &&
+                        !alreadyMetAtStart &&
+                        step.requiredAction != TutorialAction.RaiseRightArm &&
+                        timer >= 0.45f &&
+                        timer < clipWait - 0.55f &&
+                        IsActionMet(step.requiredAction))
+                    {
+                        interruptedEarly = true;
+                        if (voiceSource != null && voiceSource.isPlaying)
+                            voiceSource.Stop();
+                        break;
+                    }
+                }
+
                 timer += Time.deltaTime;
                 yield return null;
             }
+            isBoltSpeaking = false;
+
+            if (interruptedEarly)
+                yield return StartCoroutine(PlayInterruptReactionRoutine());
 
             if (step.effect == TutorialEffect.ArmMalfunctionBlackout)
             {
@@ -1595,22 +1759,14 @@ public class BoltTutorialDirector : MonoBehaviour
                 yield break;
             }
 
-            if (step.requiredAction != TutorialAction.None)
+            if (hasAction)
             {
-                activeAction = step.requiredAction;
-                hasShownEquippedHint = false;
-                ActivatePropForAction(activeAction);
-                SpawnInstruction(activeAction);
-
-                if (tutorialUI != null)
-                {
+                if (tutorialUI != null && !interruptedEarly)
                     tutorialUI.HideSubtitle();
-                    tutorialUI.ShowHint(step.hintTitle, step.hintText);
-                }
 
                 nextRoamStepTime = Time.time + 3.5f;
 
-                while (!IsActionMet(step.requiredAction))
+                while (!interruptedEarly && !IsActionMet(step.requiredAction))
                 {
                     if (skipRequested)
                     {
@@ -1752,12 +1908,30 @@ public class BoltTutorialDirector : MonoBehaviour
             if (factoryAtmosphere != null)
                 factoryAtmosphere.ActivateForFactory(GameObject.Find("BOLT_FactoryRoom"));
             if (tutorialUI != null)
+            {
                 tutorialUI.SetBlackout(false);
+                tutorialUI.HideSubtitle();
+            }
             if (bolt != null)
             {
                 bolt.SetEmotion(BoltEmotion.Standard);
                 if (playerHead != null)
                     bolt.TeleportTo(GetPointInFront(1.25f, 0.1f, 0.15f), playerHead.position);
+            }
+
+            if (startBossFightAfterElevator && bossFight != null)
+            {
+                yield return new WaitForSeconds(3.0f);
+                activeLookTarget = playerHead;
+                yield return StartCoroutine(bossFight.RunBossFight(
+                    bolt,
+                    tutorialUI,
+                    effects,
+                    toolController,
+                    gestureSystem,
+                    wristHoloWheel,
+                    playerHead,
+                    interruptCount));
             }
         }
     }
