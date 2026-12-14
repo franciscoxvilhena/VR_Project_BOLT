@@ -204,8 +204,8 @@ public class BoltWristHoloWheel : MonoBehaviour
         obj.transform.SetParent(parent, false);
 
         RectTransform rect = obj.GetComponent<RectTransform>();
-        rect.sizeDelta = new Vector2(196f, 316f);
-        rect.localPosition = new Vector3(0f, baseButtonY - 0.003f, -0.090f);
+        rect.sizeDelta = new Vector2(120f, 420f);   // fits the single row of forearm buttons
+        rect.localPosition = new Vector3(0f, baseButtonY - 0.003f, -0.120f);
         rect.localRotation = Quaternion.Euler(90f, 0f, 0f);
         rect.localScale = Vector3.one * 0.00050f;
 

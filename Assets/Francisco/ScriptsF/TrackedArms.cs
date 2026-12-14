@@ -15,6 +15,7 @@ namespace VRPrototype
         public float forearmButtonHeight = 0.026f;
         public float trackingTimeout = 0.5f;
         public bool prostheticArm = true;   // false = human right arm (before the accident)
+        public bool forearmFollowsHand = true; // forearm continues straight from the hand instead of guessing the elbow, so it lines up with the real arm
         public float swapDuration = 1f;     // tool switch: cuff opens, hand/tool goes in, next one comes out
 
         IHandFrameSource frameSource;
@@ -162,7 +163,7 @@ namespace VRPrototype
                     pole = body * Vector3.Scale(elbowDirection, new Vector3(mirror, 1f, 1f));
                 }
 
-                visible = rig.Apply(frame, head != null, shoulder, pole);
+                visible = rig.Apply(frame, head != null, shoulder, pole, forearmFollowsHand);
 
                 if (visible && prosthetic && forearmAnchor != null)
                     forearmAnchor.SetPositionAndRotation(rig.WristPosition, rig.ForearmRotation);
@@ -349,7 +350,7 @@ namespace VRPrototype
         }
 
         // Returns false (and leaves the arm alone) if the palm joints aren't tracked.
-        public bool Apply(HandFrame frame, bool hasBody, Vector3 shoulder, Vector3 pole)
+        public bool Apply(HandFrame frame, bool hasBody, Vector3 shoulder, Vector3 pole, bool followHand)
         {
             if (!frame.Valid[W] || !frame.Valid[I] || !frame.Valid[M] || !frame.Valid[L])
                 return false;
@@ -366,17 +367,12 @@ namespace VRPrototype
             float upperLen = upperLength * scale;
             float foreLen = foreLength * scale;
 
-            Vector3 elbow;
-            if (hasBody)
-            {
+            Vector3 back = -palmForward.normalized;
+            Vector3 elbow = wrist + back * foreLen;
+            if (hasBody && !followHand)
                 SolveArm(ref shoulder, wrist, upperLen, foreLen, pole, out elbow);
-            }
-            else
-            {
-                Vector3 back = -palmForward.normalized;
-                elbow = wrist + back * foreLen;
-                shoulder = elbow + back * upperLen;
-            }
+            else   // upper arm still points at the shoulder, but stays attached to the elbow
+                shoulder = hasBody ? elbow + (shoulder - elbow).normalized * upperLen : elbow + back * upperLen;
 
             Vector3 foreDir = (wrist - elbow).normalized;
             Vector3 lateral = little - index;
