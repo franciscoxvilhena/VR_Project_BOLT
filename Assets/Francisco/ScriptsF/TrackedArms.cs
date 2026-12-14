@@ -14,6 +14,8 @@ namespace VRPrototype
         public float bodyTurnSpeed = 4f;
         public float forearmButtonHeight = 0.026f;
         public float trackingTimeout = 0.5f;
+        public bool prostheticArm = true;   // false = human right arm (before the accident)
+        public float swapDuration = 1f;     // tool switch: cuff opens, hand/tool goes in, next one comes out
 
         IHandFrameSource frameSource;
         HandTransformationController controller;
@@ -25,6 +27,9 @@ namespace VRPrototype
         float nextHandScan;
         float bodyYaw;
         bool hasBodyYaw;
+        float swap = 1f;
+        ProstheticTool shownTool, fromTool;
+        Transform toolAnchor;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Bootstrap()
@@ -82,6 +87,8 @@ namespace VRPrototype
                 forearmAnchor.SetParent(model.transform, false);
                 controller.UseTrackedArm(forearmAnchor, forearmButtonHeight);
             }
+            toolAnchor = controller.transform.Find("ProstheticWristAnchor");
+            shownTool = controller.currentTool;
         }
 
         void OnDestroy()
@@ -111,8 +118,28 @@ namespace VRPrototype
                 body = Quaternion.Euler(0f, bodyYaw, 0f);
             }
 
+            AnimateToolSwap();
             foreach (var rig in rigs)
                 if (rig != null) UpdateArm(rig, body);
+        }
+
+        // 0-15% cuff opens, 15-45% old hand/tool goes in, 55-85% new one comes out, 85-100% cuff closes
+        void AnimateToolSwap()
+        {
+            if (controller == null || rigs[(int)controller.prostheticSide] == null) return;
+            if (swap >= 1f && controller.currentTool != shownTool) { fromTool = shownTool; shownTool = controller.currentTool; swap = 0f; }
+            swap = Mathf.MoveTowards(swap, 1f, Time.deltaTime / swapDuration);
+
+            ProstheticTool tool = swap < 0.5f ? fromTool : shownTool;
+            float outAmount = Mathf.Clamp01((Mathf.Abs(swap - 0.5f) - 0.05f) / 0.3f);
+            var rig = rigs[(int)controller.prostheticSide];
+            rig.CuffOpen = Mathf.Clamp01(Mathf.Min(swap, 1f - swap) / 0.15f);
+            rig.HandIn = tool == ProstheticTool.None ? 1f - outAmount : 1f;
+
+            GameObject[] visuals = { null, controller.scissorsVisual, controller.hammerVisual, controller.knifeVisual, controller.torchVisual };
+            for (int i = 1; i < visuals.Length; i++)
+                if (visuals[i] != null) visuals[i].SetActive(i == (int)tool);
+            if (toolAnchor != null) toolAnchor.localScale = Vector3.one * Mathf.Max(outAmount, 0.0001f);
         }
 
         void UpdateArm(ArmRig rig, Quaternion body)
@@ -124,7 +151,6 @@ namespace VRPrototype
             if (visible)
             {
                 bool prosthetic = controller != null && controller.prostheticSide == rig.Side;
-                rig.HandHidden = prosthetic && controller.currentTool != ProstheticTool.None;
                 rig.FitScaleToHand(frame, Time.deltaTime);
 
                 float mirror = rig.Side == HandSide.Left ? -1f : 1f;
@@ -142,7 +168,9 @@ namespace VRPrototype
                     forearmAnchor.SetPositionAndRotation(rig.WristPosition, rig.ForearmRotation);
             }
 
-            rig.Renderer.enabled = visible;
+            bool metal = prostheticArm && rig.Prosthetic != null && controller != null && controller.prostheticSide == rig.Side;
+            rig.Renderer.enabled = visible && !metal;
+            if (rig.Prosthetic != null) rig.Prosthetic.enabled = visible && metal;
         }
 
         void HideDefaultHands()
@@ -172,7 +200,10 @@ namespace VRPrototype
 
         public HandSide Side { get; private set; }
         public SkinnedMeshRenderer Renderer { get; private set; }
-        public bool HandHidden;
+        public SkinnedMeshRenderer Prosthetic { get; private set; }
+        public float HandIn, CuffOpen;   // 0..1, driven by the tool-switch animation
+        Transform cuffTop, cuffBottom;
+        Vector3 cuffTopRest, cuffBottomRest, cuffDir;
         public Vector3 WristPosition { get; private set; }
         public Quaternion ForearmRotation { get; private set; }
 
@@ -217,9 +248,16 @@ namespace VRPrototype
                 return null;
             }
 
-            foreach (var smr in root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
-                if (Array.IndexOf(smr.bones, rig.forearm) >= 0)
-                    rig.Renderer = smr;
+            foreach (var r in root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                if (Array.IndexOf(r.bones, rig.forearm) >= 0)
+                {
+                    if (r.name.Contains("Prosthetic")) rig.Prosthetic = r; else rig.Renderer = r;
+                    r.updateWhenOffscreen = true;
+                    r.quality = SkinQuality.Bone4;
+                    if (r.sharedMaterial != null && r.sharedMaterial.HasProperty("_Cull"))
+                        r.material.SetFloat("_Cull", 0f);
+                    r.enabled = false;
+                }
 
             if (rig.Renderer == null)
             {
@@ -227,12 +265,13 @@ namespace VRPrototype
                 return null;
             }
 
-            var r = rig.Renderer;
-            r.updateWhenOffscreen = true;  
-            r.quality = SkinQuality.Bone4; 
-            if (r.sharedMaterial != null && r.sharedMaterial.HasProperty("_Cull"))
-                r.material.SetFloat("_Cull", 0f); 
-            r.enabled = false;
+            // the two halves of the prosthetic's wrist cuff slide apart along the line between them
+            if (byName.TryGetValue(prefix + "CuffTop", out rig.cuffTop) && byName.TryGetValue(prefix + "CuffBottom", out rig.cuffBottom))
+            {
+                rig.cuffTopRest = rig.cuffTop.localPosition;
+                rig.cuffBottomRest = rig.cuffBottom.localPosition;
+                rig.cuffDir = (rig.cuffTopRest - rig.cuffBottomRest) * 0.25f;   // fully open = each half moves 1/4 of the cuff's height
+            }
 
             var animator = root.GetComponentInChildren<Animator>();
             if (animator != null) animator.enabled = false;
@@ -352,6 +391,11 @@ namespace VRPrototype
             forearm.SetPositionAndRotation(elbow, foreDelta * restRotFore);
             WristPosition = wrist;
             ForearmRotation = foreFrame;
+            if (cuffTop != null)
+            {
+                cuffTop.localPosition = cuffTopRest + cuffDir * CuffOpen;
+                cuffBottom.localPosition = cuffBottomRest - cuffDir * CuffOpen;
+            }
 
             // fingers: each bone is rotated from where its parent carries it to where tracking says it points
             Quaternion palmDelta = Quaternion.LookRotation(palmForward, palmNormal) * palmRestInv;
@@ -359,8 +403,8 @@ namespace VRPrototype
             foreach (var chain in Chains)
             {
                 Transform metacarpal = bones[chain[0]];
-                metacarpal.localScale = restScale[chain[0]] * (HandHidden ? 0.0001f : 1f);
-                if (HandHidden)
+                metacarpal.localScale = restScale[chain[0]] * Mathf.Max(1f - HandIn, 0.0001f);
+                if (HandIn >= 1f)
                 {
                     metacarpal.position = wrist;
                     continue;
@@ -382,7 +426,7 @@ namespace VRPrototype
                     }
 
                     bones[joint].rotation = delta * restRot[joint];
-                    if (k == 0) bones[joint].position = wrist;
+                    if (k == 0) bones[joint].position = wrist - foreDir * HandIn * 0.04f;   // hand slides back into the forearm
                     parentDelta = delta;
                 }
             }
