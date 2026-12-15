@@ -14,7 +14,7 @@ public class KnifeCuttable : MonoBehaviour
     [SerializeField] private Color idleColor;
     [SerializeField] private Color cuttingColor;
 
-    public UnityEvent onCut;
+    public UnityEvent onCut = new UnityEvent();
     public bool IsCut { get; private set; }
 
     private void Awake()

@@ -15,7 +15,7 @@ public class ScissorsCuttable : MonoBehaviour
     [SerializeField] private Color idleColor = Color.white;
     [SerializeField] private Color cuttingColor = new Color(0.9f, 0.2f, 0.4f);
 
-    public UnityEvent onCut;
+    public UnityEvent onCut = new UnityEvent();
     public bool IsCut { get; private set; }
 
     private void Awake()

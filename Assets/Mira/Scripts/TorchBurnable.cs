@@ -24,7 +24,7 @@ public class TorchBurnable : MonoBehaviour
     [Tooltip("How much the object trembles at full heat (meters)")]
     public float shakeAmount = 0.0025f;
 
-    public UnityEvent onBurn;
+    public UnityEvent onBurn = new UnityEvent();
     public bool IsBurned { get; private set; }
 
     private struct MatState { public Material mat; public Color baseColor; public bool hasBase; public string colorProp; }
