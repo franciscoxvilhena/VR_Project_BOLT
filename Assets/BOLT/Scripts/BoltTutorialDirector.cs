@@ -130,10 +130,12 @@ public class BoltTutorialDirector : MonoBehaviour
 
     [Header("Interactive Extras & Bossfight")]
     public BoltBossFightController bossFight;
+    public BoltFactoryQuestController factoryQuests;
     public BoltInteractiveDuck interactiveDuck;
     public AudioClip[] interruptVoiceClips;
     public bool enableInterruptReactions = true;
-    public bool startBossFightAfterElevator = true;
+    public bool runFactoryQuestsOnArrival = true;
+    public bool startBossFightAfterElevator = false;
 
     [Header("Pacing")]
     public float introSettleDelay = 4.5f;
@@ -176,6 +178,8 @@ public class BoltTutorialDirector : MonoBehaviour
     private float lastDuckGlanceTime = -10f;
     private Coroutine duckGlanceRoutine;
     private AudioClip fallbackAngryClip;
+    private bool bossFightStarted;
+    private Coroutine bossFightRoutine;
 
     private void Start()
     {
@@ -245,7 +249,9 @@ public class BoltTutorialDirector : MonoBehaviour
             playerHead = Camera.main.transform;
 
         Keyboard kb = Keyboard.current;
-        if (kb != null && (bossFight == null || !bossFight.IsActive))
+        if (kb != null &&
+            (bossFight == null || !bossFight.IsActive) &&
+            (factoryQuests == null || !factoryQuests.IsRunning))
         {
             if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.f9Key.wasPressedThisFrame)
                 skipRequested = true;
@@ -478,6 +484,11 @@ public class BoltTutorialDirector : MonoBehaviour
             bossFight = FindAnyObjectByType<BoltBossFightController>(FindObjectsInactive.Include);
         if (bossFight == null)
             bossFight = gameObject.AddComponent<BoltBossFightController>();
+
+        if (factoryQuests == null)
+            factoryQuests = FindAnyObjectByType<BoltFactoryQuestController>(FindObjectsInactive.Include);
+        if (factoryQuests == null)
+            factoryQuests = gameObject.AddComponent<BoltFactoryQuestController>();
 
         BuildFallbackAngryClip();
 
@@ -1919,11 +1930,11 @@ public class BoltTutorialDirector : MonoBehaviour
                     bolt.TeleportTo(GetPointInFront(1.25f, 0.1f, 0.15f), playerHead.position);
             }
 
-            if (startBossFightAfterElevator && bossFight != null)
+            if (runFactoryQuestsOnArrival && factoryQuests != null)
             {
-                yield return new WaitForSeconds(3.0f);
-                activeLookTarget = playerHead;
-                yield return StartCoroutine(bossFight.RunBossFight(
+                yield return new WaitForSeconds(2.5f);
+                Transform platRoot = platformRide != null ? platformRide.transform : null;
+                yield return StartCoroutine(factoryQuests.RunFactoryQuests(
                     bolt,
                     tutorialUI,
                     effects,
@@ -1931,9 +1942,43 @@ public class BoltTutorialDirector : MonoBehaviour
                     gestureSystem,
                     wristHoloWheel,
                     playerHead,
-                    interruptCount));
+                    platRoot,
+                    TriggerBossFight));
+            }
+            else if (startBossFightAfterElevator && bossFight != null)
+            {
+                yield return new WaitForSeconds(2.5f);
+                TriggerBossFight();
             }
         }
+    }
+
+    public void TriggerBossFight()
+    {
+        if (bossFightStarted || bossFight == null || bossFight.IsActive)
+            return;
+
+        bossFightStarted = true;
+        if (tutorialUI != null)
+            tutorialUI.HideSubtitle();
+        activeLookTarget = playerHead;
+        bossFightRoutine = StartCoroutine(RunBossFightRoutine());
+    }
+
+    private IEnumerator RunBossFightRoutine()
+    {
+        if (bossFight == null)
+            yield break;
+
+        yield return StartCoroutine(bossFight.RunBossFight(
+            bolt,
+            tutorialUI,
+            effects,
+            toolController,
+            gestureSystem,
+            wristHoloWheel,
+            playerHead,
+            interruptCount));
     }
 
     public void BuildDefaultScenario()
