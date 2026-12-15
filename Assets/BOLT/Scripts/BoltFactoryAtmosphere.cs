@@ -11,6 +11,8 @@ public class BoltFactoryAtmosphere : MonoBehaviour
     public float emergencyMinIntensity = 0.06f;
     public float emergencyMaxIntensity = 0.45f;
     public float postVolumeBlendSpeed = 1.1f;
+    [Tooltip("Hide objects named Copper_Pipes / Tank_Glow / Valve_Wheels on arrival.")] public bool hidePipesAndValves = false;
+    [Tooltip("Replace the scene's lighting with the red emergency look on arrival.")] public bool overrideSceneLighting = false;
 
     private bool isActivated;
     private GameObject rigRoot;
@@ -66,6 +68,8 @@ public class BoltFactoryAtmosphere : MonoBehaviour
     {
         if (isActivated)
             return;
+        if (hidePipesAndValves && factoryRoot != null) HidePipesAndValves(factoryRoot);
+        if (!overrideSceneLighting) return;
         isActivated = true;
 
         EnsureAdditionalLightsEnabled();
@@ -79,8 +83,6 @@ public class BoltFactoryAtmosphere : MonoBehaviour
 
         if (factoryRoot != null)
         {
-            HidePipesAndValves(factoryRoot);
-
             Light[] lights = factoryRoot.GetComponentsInChildren<Light>(true);
             for (int i = 0; i < lights.Length; i++)
             {

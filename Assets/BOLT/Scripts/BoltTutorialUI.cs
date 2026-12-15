@@ -50,6 +50,9 @@ public class BoltTutorialUI : MonoBehaviour
 
     private void Awake()
     {
+        // Francisco's light quads in the elevator shaft (scene roots named "Quad…") draw after the black screen so they stay visible during the ride
+        foreach (var r in FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+            if (r.transform.parent == null && r.name.StartsWith("Quad")) r.material.renderQueue = 4003;
         if (hudDistance > 0.6f)
             hudDistance = 0.52f;
         transform.localScale = Vector3.one * 0.00092f;
@@ -164,9 +167,9 @@ public class BoltTutorialUI : MonoBehaviour
         if (blackoutGroup != null)
         {
             blackoutGroup.alpha = 0f;
-            blackoutGroup.transform.localScale = Vector3.one * 4f;
+            blackoutGroup.transform.localScale = Vector3.one * 8f; // ~7.7 x 4.3 m at 0.52 m, wider than the headset view
             if (blackoutText != null)
-                blackoutText.transform.localScale = Vector3.one * 0.25f;
+                blackoutText.transform.localScale = Vector3.one * 0.125f;
         }
 
         ApplyOverlayRendering();
@@ -258,15 +261,16 @@ public class BoltTutorialUI : MonoBehaviour
         if (playerHead != null)
         {
             Vector3 aimDir = playerHead.forward;
-            aimDir.y = Mathf.Clamp(aimDir.y, -0.45f, 0.45f);
+            bool blackout = targetBlackoutAlpha > 0f; // during the blackout, lock the HUD to the head so you can't peek past it
+            if (!blackout) aimDir.y = Mathf.Clamp(aimDir.y, -0.45f, 0.45f);
             if (aimDir.sqrMagnitude < 0.0001f)
                 aimDir = Vector3.right;
             aimDir.Normalize();
 
-            Vector3 desiredPos = playerHead.position + aimDir * hudDistance + Vector3.up * verticalOffset;
-            Quaternion desiredRot = Quaternion.LookRotation(aimDir, Vector3.up);
+            Vector3 desiredPos = playerHead.position + aimDir * hudDistance + Vector3.up * (blackout ? 0f : verticalOffset);
+            Quaternion desiredRot = blackout ? playerHead.rotation : Quaternion.LookRotation(aimDir, Vector3.up);
 
-            if (!hasSnapped)
+            if (!hasSnapped || blackout)
             {
                 transform.SetPositionAndRotation(desiredPos, desiredRot);
                 hasSnapped = true;

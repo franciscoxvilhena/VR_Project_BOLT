@@ -134,7 +134,7 @@ public class BoltTutorialDirector : MonoBehaviour
     public BoltInteractiveDuck interactiveDuck;
     public AudioClip[] interruptVoiceClips;
     public bool enableInterruptReactions = true;
-    public bool runFactoryQuestsOnArrival = true;
+    public bool runFactoryQuestsOnArrival = false; // Mark's factory tasks are off: new tool tasks are being made by hand in the factory room
     public bool startBossFightAfterElevator = false;
 
     [Header("Pacing")]
@@ -1862,6 +1862,7 @@ public class BoltTutorialDirector : MonoBehaviour
         }
         if (effects != null)
             effects.CutAllPower();
+        HideHands.Set(true);
 
         yield return new WaitForSeconds(blackoutBeforeAscentDelay);
 
@@ -1911,6 +1912,7 @@ public class BoltTutorialDirector : MonoBehaviour
             effects.StopElevatorRide();
 
         yield return new WaitForSeconds(0.6f);
+        HideHands.Set(false);
 
         if (openBlackoutOnArrival)
         {

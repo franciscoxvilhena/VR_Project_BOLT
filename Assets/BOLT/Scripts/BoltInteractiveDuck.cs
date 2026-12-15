@@ -127,6 +127,7 @@ public class BoltInteractiveDuck : MonoBehaviour
     private void Initialize()
     {
         ResolveDependencies();
+        if (bodyPivot != null) return; // already built: AddComponent runs Awake first, so building again left a second, intact duck behind the split one
         BuildMaterials();
         BuildVisuals();
         BuildAudio();
