@@ -1,10 +1,12 @@
+using System.Collections;
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 
 // B.O.L.T.'s restraint: a field emitter on a pillar that keeps the robot on a glowing leash.
 // Its front holds the override lock. Melting the lock with the blowtorch breaks the leash,
 // which is what sets BOLT loose before the boss fight.
-// Built at runtime next to the cauldron on the factory level (see BoltFactoryQuestController).
+// Built at runtime next to the cauldron on the factory level (BoltTutorialDirector, after all level-2 tasks).
 public class BoltContainmentUnit : MonoBehaviour
 {
     [Tooltip("The robot held by this unit (the leash is drawn to it)")]
@@ -22,6 +24,15 @@ public class BoltContainmentUnit : MonoBehaviour
     private GameObject slag;
     private GameObject lockIntact;
     private bool broken;
+    private bool appearing;
+    private Material coreMat;
+    private Color coreEmission;
+    private Outline lockOutline;
+    private GameObject meltMarker;
+    private Transform markerLabel;
+    private Transform markerArrow;
+    private Vector3 arrowRestLocal;
+    private Light lockLight;
     private readonly List<Object> runtimeAssets = new List<Object>();
 
     // Builds the unit standing on the floor next to the cauldron, on the side facing the player.
@@ -68,6 +79,9 @@ public class BoltContainmentUnit : MonoBehaviour
         Material hazard = MakeMat(lit, new Color(0.95f, 0.76f, 0.1f), 0.05f, 0.4f, new Color(0.3f, 0.22f, 0.02f));
         Material field = MakeMat(lit, new Color(0.2f, 0.9f, 1f), 0.1f, 0.6f, new Color(0.3f, 1.6f, 2.2f));
         Material core = MakeMat(lit, new Color(1f, 0.45f, 0.08f), 0.3f, 0.45f, new Color(1.4f, 0.5f, 0.06f));
+        coreMat = core;
+        coreEmission = new Color(1.4f, 0.5f, 0.06f);
+        Material marker = MakeMat(lit, new Color(1f, 0.5f, 0.05f), 0f, 0.3f, new Color(2.6f, 0.9f, 0.1f));
         Material slagMat = MakeMat(lit, new Color(0.22f, 0.1f, 0.05f), 0.2f, 0.2f, new Color(0.5f, 0.14f, 0.02f));
         offMat = MakeMat(lit, new Color(0.08f, 0.1f, 0.12f), 0.6f, 0.4f, Color.black);
 
@@ -112,9 +126,12 @@ public class BoltContainmentUnit : MonoBehaviour
 
         lockIntact = new GameObject("LockIntact");
         lockIntact.transform.SetParent(lockGo.transform, false);
-        Box("LockFrame", lockIntact.transform, new Vector3(0f, 0f, 0f), new Vector3(0.17f, 0.17f, 0.05f), body);
-        Box("LockCore", lockIntact.transform, new Vector3(0f, 0f, 0.03f), new Vector3(0.1f, 0.1f, 0.03f), core);
-        Box("LockShackle", lockIntact.transform, new Vector3(0f, 0.11f, 0f), new Vector3(0.11f, 0.05f, 0.035f), body);
+        // Hazard-striped frame around a big glowing orange core: reads as "hot metal, melt here"
+        Box("LockHazardFrame", lockIntact.transform, new Vector3(0f, 0f, -0.005f), new Vector3(0.23f, 0.23f, 0.04f), hazard);
+        Box("LockFrame", lockIntact.transform, new Vector3(0f, 0f, 0f), new Vector3(0.19f, 0.19f, 0.05f), body);
+        Box("LockCore", lockIntact.transform, new Vector3(0f, 0f, 0.03f), new Vector3(0.13f, 0.13f, 0.03f), core);
+        Box("LockShackle", lockIntact.transform, new Vector3(0f, 0.13f, 0f), new Vector3(0.12f, 0.06f, 0.035f), body);
+        Box("LockKeyhole", lockIntact.transform, new Vector3(0f, -0.01f, 0.047f), new Vector3(0.025f, 0.05f, 0.005f), body);
 
         slag = new GameObject("LockSlag");
         slag.transform.SetParent(r, false);
@@ -131,13 +148,92 @@ public class BoltContainmentUnit : MonoBehaviour
         outline.OutlineMode = Outline.Mode.OutlineAll;
         outline.OutlineColor = new Color(1f, 0.54f, 0.1f, 1f);
         outline.OutlineWidth = 6f;
-        outline.enabled = false;
+        outline.enabled = true;
+        lockOutline = outline;
+
+        BuildMeltMarker(r, lockGo.transform.localPosition, marker);
 
         Lock = lockGo.AddComponent<TorchBurnable>();
         Lock.destroyOnBurn = false;
         Lock.onBurn.AddListener(OnLockMelted);
 
         BuildLeash();
+    }
+
+    // Floating "MELT" sign with a bouncing arrow pointing at the lock, so it is clear what the blowtorch is for
+    // Not a child of the lock: Outline and TorchBurnable change every renderer under the lock
+    private void BuildMeltMarker(Transform root, Vector3 lockLocalPos, Material mat)
+    {
+        meltMarker = new GameObject("MeltMarker");
+        meltMarker.transform.SetParent(root, false);
+        meltMarker.transform.localPosition = lockLocalPos + new Vector3(0f, 0.29f, 0.05f);
+
+        var glowGo = new GameObject("LockHeatLight");
+        glowGo.transform.SetParent(root, false);
+        glowGo.transform.localPosition = lockLocalPos + new Vector3(0f, 0f, 0.2f);
+        lockLight = glowGo.AddComponent<Light>();
+        lockLight.type = LightType.Point;
+        lockLight.color = new Color(1f, 0.5f, 0.1f);
+        lockLight.range = 0.9f;
+        lockLight.intensity = 1.2f;
+        lockLight.shadows = LightShadows.None;
+
+        markerArrow = new GameObject("Arrow").transform;
+        markerArrow.SetParent(meltMarker.transform, false);
+        arrowRestLocal = Vector3.zero;
+        // A "V" made of two bars, pointing down at the lock
+        GameObject l = Box("ArrowL", markerArrow, new Vector3(-0.028f, 0.02f, 0f), new Vector3(0.018f, 0.075f, 0.018f), mat);
+        l.transform.localRotation = Quaternion.Euler(0f, 0f, 40f);
+        GameObject rr = Box("ArrowR", markerArrow, new Vector3(0.028f, 0.02f, 0f), new Vector3(0.018f, 0.075f, 0.018f), mat);
+        rr.transform.localRotation = Quaternion.Euler(0f, 0f, -40f);
+
+        var labelGo = new GameObject("MeltLabel");
+        labelGo.transform.SetParent(meltMarker.transform, false);
+        labelGo.transform.localPosition = new Vector3(0f, 0.11f, 0f);
+        var tmp = labelGo.AddComponent<TextMeshPro>();
+        tmp.text = "MELT\n<size=60%>with BLOWTORCH</size>";
+        tmp.fontSize = 0.5f;
+        tmp.fontStyle = FontStyles.Bold;
+        tmp.alignment = TextAlignmentOptions.Center;
+        tmp.color = new Color(1f, 0.6f, 0.15f, 1f);
+        tmp.textWrappingMode = TextWrappingModes.NoWrap;
+        tmp.rectTransform.sizeDelta = new Vector2(0.6f, 0.2f);
+        markerLabel = labelGo.transform;
+    }
+
+    // Rises out of the floor (used when all factory tasks are done)
+    public void PlayAppear(float duration = 1.6f)
+    {
+        StartCoroutine(AppearRoutine(duration));
+    }
+
+    private IEnumerator AppearRoutine(float duration)
+    {
+        appearing = true;
+        if (leash != null) leash.enabled = false;
+        Vector3 end = transform.position;
+        Vector3 start = end - Vector3.up * 1.45f;
+        transform.position = start;
+
+        ParticleSystem dust = TorchFx.CreateSparks(transform);
+        var em = dust.emission;
+        em.rateOverTime = 70f;
+        dust.Play();
+
+        float t = 0f;
+        while (t < duration)
+        {
+            t += Time.deltaTime;
+            float k = Mathf.Clamp01(t / duration);
+            k = 1f - Mathf.Pow(1f - k, 3f);
+            transform.position = Vector3.LerpUnclamped(start, end, k) + Random.insideUnitSphere * 0.004f * (1f - k);
+            yield return null;
+        }
+        transform.position = end;
+        em.rateOverTime = 0f;
+        dust.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+        Destroy(dust.gameObject, 2f);
+        appearing = false;
     }
 
     private void BuildLeash()
@@ -164,6 +260,9 @@ public class BoltContainmentUnit : MonoBehaviour
     private void Update()
     {
         if (broken || leash == null) return;
+
+        UpdateMeltMarker();
+        if (appearing) return;
 
         bool show = bolt != null && bolt.gameObject.activeInHierarchy &&
                     Vector3.Distance(leashOrigin.position, bolt.position) <= maxLeashLength;
@@ -194,10 +293,36 @@ public class BoltContainmentUnit : MonoBehaviour
             emitterLight.intensity = 1.4f + Mathf.PerlinNoise(Time.time * 5f, 1.7f) * 0.9f;
     }
 
+    private void UpdateMeltMarker()
+    {
+        float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 5f);
+        if (coreMat != null && coreMat.HasProperty("_EmissionColor") && (Lock == null || !Lock.IsBurned))
+            coreMat.SetColor("_EmissionColor", coreEmission * Mathf.Lerp(0.6f, 2.2f, pulse));
+        if (lockLight != null)
+            lockLight.intensity = Mathf.Lerp(0.5f, 1.8f, pulse);
+        if (lockOutline != null && lockOutline.enabled)
+            lockOutline.OutlineWidth = Mathf.Lerp(4f, 10f, pulse);
+        if (markerArrow != null)
+            markerArrow.localPosition = arrowRestLocal + Vector3.up * (Mathf.Abs(Mathf.Sin(Time.time * 3.2f)) * 0.045f);
+
+        // The sign turns to face the player (yaw only)
+        Camera cam = Camera.main;
+        if (meltMarker != null && cam != null)
+        {
+            Vector3 d = meltMarker.transform.position - cam.transform.position;
+            d.y = 0f;
+            if (d.sqrMagnitude > 0.0001f)
+                meltMarker.transform.rotation = Quaternion.LookRotation(d.normalized, Vector3.up);
+        }
+    }
+
     private void OnLockMelted()
     {
         if (broken) return;
         broken = true;
+
+        if (meltMarker != null) meltMarker.SetActive(false);
+        if (lockLight != null) lockLight.enabled = false;
 
         if (lockIntact != null) lockIntact.SetActive(false);
         if (slag != null) slag.SetActive(true);

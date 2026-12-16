@@ -145,6 +145,10 @@ public class BoltTutorialDirector : MonoBehaviour
     public string containmentCauldronName = "Cauldron";
     public float containmentSideOffset = 0.35f;
     public float containmentGap = 0.3f;
+    [Tooltip("The containment unit only appears once every level-2 task (knife cuts, cauldron melt) is done")]
+    public bool containmentAfterAllTasks = true;
+    [Tooltip("When the scrap in the cauldron is melted, the pipes in the cauldron sink and disappear")]
+    public bool hideCauldronPipesOnMelt = true;
 
     [Header("Pacing")]
     public float introSettleDelay = 4.5f;
@@ -1981,6 +1985,9 @@ public class BoltTutorialDirector : MonoBehaviour
                     bolt.TeleportTo(GetPointInFront(1.25f, 0.1f, 0.15f), playerHead.position);
             }
 
+            if (hideCauldronPipesOnMelt)
+                HookCauldronPipes();
+
             if (runFactoryQuestsOnArrival && factoryQuests != null)
             {
                 yield return new WaitForSeconds(2.5f);
@@ -2006,6 +2013,133 @@ public class BoltTutorialDirector : MonoBehaviour
         }
     }
 
+    // Waits until every task object on the factory level is done: knife cuts, scissors cuts and torch melts.
+    // Task objects are the ones roughly at the cauldron's height (level 1 tutorial props are far below).
+    private IEnumerator WaitForLevelTwoTasks(float levelY)
+    {
+        var done = new List<Func<bool>>();
+        const float range = 4f;
+        foreach (KnifeCuttable k in FindObjectsByType<KnifeCuttable>(FindObjectsSortMode.None))
+            if (Mathf.Abs(k.transform.position.y - levelY) < range && !k.IsCut)
+            { KnifeCuttable c = k; done.Add(() => c == null || c.IsCut); }
+        foreach (ScissorsCuttable sc in FindObjectsByType<ScissorsCuttable>(FindObjectsSortMode.None))
+            if (Mathf.Abs(sc.transform.position.y - levelY) < range && !sc.IsCut)
+            { ScissorsCuttable c = sc; done.Add(() => c == null || c.IsCut); }
+        foreach (TorchBurnable tb in FindObjectsByType<TorchBurnable>(FindObjectsSortMode.None))
+            if (Mathf.Abs(tb.transform.position.y - levelY) < range && !tb.IsBurned &&
+                tb.GetComponentInParent<BoltContainmentUnit>() == null)
+            { TorchBurnable c = tb; done.Add(() => c == null || c.IsBurned); }
+
+        int total = done.Count;
+        if (total == 0)
+            yield break;
+
+        int shown = -1;
+        while (true)
+        {
+            int finished = 0;
+            foreach (Func<bool> f in done)
+                if (f()) finished++;
+            if (finished >= total)
+                break;
+            if (finished != shown && tutorialUI != null)
+            {
+                shown = finished;
+                tutorialUI.ShowHint("FACTORY TASKS", "Tasks done: " + finished + " / " + total);
+            }
+            yield return new WaitForSeconds(0.25f);
+        }
+        if (tutorialUI != null)
+            tutorialUI.ShowHintComplete("FACTORY TASKS DONE");
+        yield return new WaitForSeconds(1.2f);
+    }
+
+    // The scrap in the cauldron (TorchBurnable) melts: the pipes sticking out of the cauldron sink in and disappear.
+    private bool cauldronPipesHooked;
+
+    private void HookCauldronPipes()
+    {
+        if (cauldronPipesHooked)
+            return;
+        GameObject cauldron = GameObject.Find(containmentCauldronName);
+        if (cauldron == null)
+            return;
+        TorchBurnable scrap = cauldron.GetComponentInChildren<TorchBurnable>();
+        if (scrap == null || scrap.IsBurned)
+            return;
+
+        Bounds cb = GetRendererBounds(cauldron.transform);
+        var pipes = new List<Transform>();
+        foreach (Renderer rend in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+        {
+            Transform pipe = FindPipeRoot(rend.transform);
+            if (pipe == null || pipes.Contains(pipe) || pipe.IsChildOf(cauldron.transform))
+                continue;
+            Vector3 c = rend.bounds.center;
+            Vector2 flat = new Vector2(c.x - cb.center.x, c.z - cb.center.z);
+            float radius = Mathf.Max(cb.extents.x, cb.extents.z) + 0.15f;
+            if (flat.magnitude <= radius && c.y >= cb.min.y - 0.1f && c.y <= cb.max.y + 1.2f)
+                pipes.Add(pipe);
+        }
+        if (pipes.Count == 0)
+            return;
+
+        cauldronPipesHooked = true;
+        float sinkTo = cb.min.y;
+        scrap.onBurn.AddListener(() => StartCoroutine(SinkPipesRoutine(pipes, sinkTo)));
+    }
+
+    // The highest ancestor whose name contains "Pipe" (pipe prefabs have several mesh children)
+    private static Transform FindPipeRoot(Transform t)
+    {
+        Transform found = null;
+        for (Transform x = t; x != null; x = x.parent)
+            if (x.name.IndexOf("Pipe", StringComparison.OrdinalIgnoreCase) >= 0 && x.name != "PipesF")
+                found = x;
+        return found;
+    }
+
+    private static Bounds GetRendererBounds(Transform t)
+    {
+        Renderer[] rends = t.GetComponentsInChildren<Renderer>(false);
+        if (rends.Length == 0) return new Bounds(t.position, Vector3.one * 0.6f);
+        Bounds b = rends[0].bounds;
+        for (int i = 1; i < rends.Length; i++) b.Encapsulate(rends[i].bounds);
+        return b;
+    }
+
+    private IEnumerator SinkPipesRoutine(List<Transform> pipes, float sinkToY)
+    {
+        var startPos = new List<Vector3>();
+        var startScale = new List<Vector3>();
+        foreach (Transform p in pipes)
+        {
+            startPos.Add(p != null ? p.position : Vector3.zero);
+            startScale.Add(p != null ? p.localScale : Vector3.one);
+            if (p != null)
+                foreach (Collider col in p.GetComponentsInChildren<Collider>())
+                    col.enabled = false;
+        }
+
+        const float duration = 1.4f;
+        float t = 0f;
+        while (t < duration)
+        {
+            t += Time.deltaTime;
+            float k = Mathf.SmoothStep(0f, 1f, t / duration);
+            for (int i = 0; i < pipes.Count; i++)
+            {
+                if (pipes[i] == null) continue;
+                Vector3 target = new Vector3(startPos[i].x, Mathf.Min(startPos[i].y, sinkToY), startPos[i].z);
+                pipes[i].position = Vector3.Lerp(startPos[i], target, k) + UnityEngine.Random.insideUnitSphere * 0.003f;
+                pipes[i].localScale = Vector3.Lerp(startScale[i], startScale[i] * 0.35f, k);
+            }
+            yield return null;
+        }
+        foreach (Transform p in pipes)
+            if (p != null) p.gameObject.SetActive(false);
+    }
+
     // Builds B.O.L.T.'s containment unit next to the cauldron and waits until its lock is melted with the blowtorch.
     // If there is no cauldron in the scene, returns at once (the boss fight then starts as before).
     private IEnumerator WaitForContainmentLockMelted()
@@ -2017,14 +2151,31 @@ public class BoltTutorialDirector : MonoBehaviour
             yield break;
         }
 
+        if (hideCauldronPipesOnMelt)
+            HookCauldronPipes();
+
+        if (containmentAfterAllTasks)
+            yield return StartCoroutine(WaitForLevelTwoTasks(cauldron.transform.position.y));
+
         BoltContainmentUnit unit = FindAnyObjectByType<BoltContainmentUnit>();
         if (unit == null)
+        {
             unit = BoltContainmentUnit.BuildNextTo(
                 cauldron.transform,
                 playerHead,
                 bolt != null ? bolt.transform : null,
                 containmentSideOffset,
                 containmentGap);
+            if (unit != null)
+            {
+                unit.PlayAppear(1.6f);
+                if (effects != null)
+                    effects.PlayStepDone();
+                if (tutorialUI != null)
+                    tutorialUI.ShowHint("ALL TASKS DONE", "Something is rising next to the cauldron...");
+                yield return new WaitForSeconds(1.8f);
+            }
+        }
 
         TorchBurnable lockBurnable = unit != null ? unit.Lock : null;
         if (lockBurnable == null)
