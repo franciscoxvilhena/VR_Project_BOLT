@@ -140,6 +140,11 @@ public class BoltTutorialDirector : MonoBehaviour
     public bool enableInterruptReactions = true;
     public bool runFactoryQuestsOnArrival = false; // Mark's factory tasks are off: new tool tasks are being made by hand in the factory room
     public bool startBossFightAfterElevator = false;
+    [Tooltip("Level 2: the boss fight waits until the player melts B.O.L.T.'s containment lock next to the cauldron")]
+    public bool bossFightAfterContainmentMelted = true;
+    public string containmentCauldronName = "Cauldron";
+    public float containmentSideOffset = 0.35f;
+    public float containmentGap = 0.3f;
 
     [Header("Pacing")]
     public float introSettleDelay = 4.5f;
@@ -1994,9 +1999,68 @@ public class BoltTutorialDirector : MonoBehaviour
             else if (startBossFightAfterElevator && bossFight != null)
             {
                 yield return new WaitForSeconds(2.5f);
+                if (bossFightAfterContainmentMelted)
+                    yield return StartCoroutine(WaitForContainmentLockMelted());
                 TriggerBossFight();
             }
         }
+    }
+
+    // Builds B.O.L.T.'s containment unit next to the cauldron and waits until its lock is melted with the blowtorch.
+    // If there is no cauldron in the scene, returns at once (the boss fight then starts as before).
+    private IEnumerator WaitForContainmentLockMelted()
+    {
+        GameObject cauldron = GameObject.Find(containmentCauldronName);
+        if (cauldron == null)
+        {
+            Debug.LogWarning("[BOLT] Cauldron '" + containmentCauldronName + "' not found: boss fight starts without the containment lock.");
+            yield break;
+        }
+
+        BoltContainmentUnit unit = FindAnyObjectByType<BoltContainmentUnit>();
+        if (unit == null)
+            unit = BoltContainmentUnit.BuildNextTo(
+                cauldron.transform,
+                playerHead,
+                bolt != null ? bolt.transform : null,
+                containmentSideOffset,
+                containmentGap);
+
+        TorchBurnable lockBurnable = unit != null ? unit.Lock : null;
+        if (lockBurnable == null)
+            yield break;
+
+        if (!lockBurnable.IsBurned)
+        {
+            bool melted = false;
+            UnityEngine.Events.UnityAction onMelt = () => melted = true;
+            lockBurnable.onBurn.AddListener(onMelt);
+
+            Collider lockCol = lockBurnable.GetComponent<Collider>();
+            if (lockCol != null) lockCol.enabled = true;
+            Outline lockOutline = lockBurnable.GetComponent<Outline>();
+            if (lockOutline != null) lockOutline.enabled = true;
+
+            if (tutorialUI != null)
+                tutorialUI.ShowHint("B.O.L.T. CONTAINMENT", "Tap ORANGE -> Melt the containment lock by the cauldron");
+
+            while (!melted && !lockBurnable.IsBurned)
+                yield return null;
+
+            lockBurnable.onBurn.RemoveListener(onMelt);
+            if (lockOutline != null) lockOutline.enabled = false;
+            if (tutorialUI != null)
+                tutorialUI.ShowHintComplete("CONTAINMENT BREACHED");
+        }
+
+        // Short breach moment before the fight: BOLT is free and angry
+        if (bolt != null)
+            bolt.SetEmotion(BoltEmotion.Angry);
+        if (effects != null)
+            effects.PlayRoomGlitch(bolt, 1.2f);
+        yield return new WaitForSeconds(1.6f);
+        if (tutorialUI != null)
+            tutorialUI.HideHint();
     }
 
     public void TriggerBossFight()
