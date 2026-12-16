@@ -204,8 +204,8 @@ public class BoltWristHoloWheel : MonoBehaviour
         obj.transform.SetParent(parent, false);
 
         RectTransform rect = obj.GetComponent<RectTransform>();
-        rect.sizeDelta = new Vector2(120f, 420f);   // fits the single row of forearm buttons
-        rect.localPosition = new Vector3(0f, baseButtonY - 0.003f, -0.120f);
+        rect.sizeDelta = new Vector2(100f, 360f);   // fits the single row of forearm buttons
+        rect.localPosition = new Vector3(0f, baseButtonY - 0.003f, -0.104f);
         rect.localRotation = Quaternion.Euler(90f, 0f, 0f);
         rect.localScale = Vector3.one * 0.00050f;
 
@@ -270,7 +270,7 @@ public class BoltWristHoloWheel : MonoBehaviour
 
         RectTransform rect = obj.GetComponent<RectTransform>();
         rect.sizeDelta = new Vector2(76f, 76f);
-        rect.localScale = Vector3.one * 0.00050f;
+        rect.localScale = Vector3.one * 0.00040f;
         rect.localRotation = Quaternion.Euler(90f, 0f, 0f);
         rect.localPosition = btn.transform.localPosition + Vector3.up * (btn.transform.localScale.y + 0.0025f);
 
@@ -527,7 +527,7 @@ public class BoltWristHoloWheel : MonoBehaviour
         ov.canvasRect.localRotation = Quaternion.Euler(90f, 0f, 0f);
 
         float targetScale = 1f + (isHighlighted ? pulse * 0.16f : 0f) + (isHovering && !isButtonPressed ? 0.12f : 0f) + (isFlashing ? 0.12f : 0f);
-        ov.canvasRect.localScale = Vector3.Lerp(ov.canvasRect.localScale, Vector3.one * (0.00050f * targetScale), Time.deltaTime * 16f);
+        ov.canvasRect.localScale = Vector3.Lerp(ov.canvasRect.localScale, Vector3.one * (0.00040f * targetScale), Time.deltaTime * 16f);
 
         ov.group.alpha = highlightedTool != ProstheticTool.None && !isHighlighted && !isHovering && !isButtonPressed && !isFlashing ? 0.42f : 1f;
 

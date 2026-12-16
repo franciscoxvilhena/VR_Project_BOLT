@@ -155,12 +155,12 @@ namespace VRPrototype
 
             if (GetComponentInChildren<ForearmButton>() == null)
             {
-                // one row along the top of the forearm, so the buttons stay on the real arm even if it is slightly rotated
-                CreateForearmButton("Button_Scissors", ProstheticTool.Scissors, new Vector3(0f, 0.03f, -0.04f), new Color(0.55f, 0.76f, 0.29f));
-                CreateForearmButton("Button_Hammer", ProstheticTool.Hammer, new Vector3(0f, 0.03f, -0.08f), new Color(0.2f, 0.75f, 0.9f));
-                CreateForearmButton("Button_Knife", ProstheticTool.Knife, new Vector3(0f, 0.03f, -0.12f), new Color(0.9f, 0.15f, 0.15f));
-                CreateForearmButton("Button_Torch", ProstheticTool.Torch, new Vector3(0f, 0.03f, -0.16f), new Color(1f, 0.6f, 0f));
-                CreateForearmButton("Button_ResetHand", ProstheticTool.None, new Vector3(0f, 0.03f, -0.20f), new Color(0.8f, 0.8f, 0.8f));
+                // one row along the top of the forearm, kept near the wrist (clear of the wrist disc) so none sit by the elbow
+                CreateForearmButton("Button_Scissors", ProstheticTool.Scissors, new Vector3(0f, 0.03f, -0.036f), new Color(0.55f, 0.76f, 0.29f));
+                CreateForearmButton("Button_Hammer", ProstheticTool.Hammer, new Vector3(0f, 0.03f, -0.070f), new Color(0.2f, 0.75f, 0.9f));
+                CreateForearmButton("Button_Knife", ProstheticTool.Knife, new Vector3(0f, 0.03f, -0.104f), new Color(0.9f, 0.15f, 0.15f));
+                CreateForearmButton("Button_Torch", ProstheticTool.Torch, new Vector3(0f, 0.03f, -0.138f), new Color(1f, 0.6f, 0f));
+                CreateForearmButton("Button_ResetHand", ProstheticTool.None, new Vector3(0f, 0.03f, -0.172f), new Color(0.8f, 0.8f, 0.8f));
             }
         }
 
@@ -204,7 +204,7 @@ namespace VRPrototype
             btnObj.name = objName;
             btnObj.transform.SetParent(anchorRoot, false);
             btnObj.transform.localPosition = localPos;
-            btnObj.transform.localScale = new Vector3(0.036f, 0.005f, 0.036f);
+            btnObj.transform.localScale = new Vector3(0.029f, 0.005f, 0.029f);
 
             Collider col = btnObj.GetComponent<Collider>();
             if (col != null)
