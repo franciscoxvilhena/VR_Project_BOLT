@@ -2015,43 +2015,90 @@ public class BoltTutorialDirector : MonoBehaviour
 
     // Waits until every task object on the factory level is done: knife cuts, scissors cuts and torch melts.
     // Task objects are the ones roughly at the cauldron's height (level 1 tutorial props are far below).
+    private class LevelTask
+    {
+        public string label;
+        public GameObject go;
+        public Func<bool> isDone;
+    }
+
     private IEnumerator WaitForLevelTwoTasks(float levelY)
     {
-        var done = new List<Func<bool>>();
+        var tasks = new List<LevelTask>();
         const float range = 4f;
         foreach (KnifeCuttable k in FindObjectsByType<KnifeCuttable>(FindObjectsSortMode.None))
-            if (Mathf.Abs(k.transform.position.y - levelY) < range && !k.IsCut)
-            { KnifeCuttable c = k; done.Add(() => c == null || c.IsCut); }
+            if (IsLevelTask(k, levelY, range) && !k.IsCut)
+            { KnifeCuttable c = k; tasks.Add(new LevelTask { label = "Cut " + PrettyTaskName(c.name), go = c.gameObject, isDone = () => c == null || c.IsCut }); }
         foreach (ScissorsCuttable sc in FindObjectsByType<ScissorsCuttable>(FindObjectsSortMode.None))
-            if (Mathf.Abs(sc.transform.position.y - levelY) < range && !sc.IsCut)
-            { ScissorsCuttable c = sc; done.Add(() => c == null || c.IsCut); }
+            if (IsLevelTask(sc, levelY, range) && !sc.IsCut)
+            { ScissorsCuttable c = sc; tasks.Add(new LevelTask { label = "Snip " + PrettyTaskName(c.name), go = c.gameObject, isDone = () => c == null || c.IsCut }); }
         foreach (TorchBurnable tb in FindObjectsByType<TorchBurnable>(FindObjectsSortMode.None))
-            if (Mathf.Abs(tb.transform.position.y - levelY) < range && !tb.IsBurned &&
-                tb.GetComponentInParent<BoltContainmentUnit>() == null)
-            { TorchBurnable c = tb; done.Add(() => c == null || c.IsBurned); }
+            if (IsLevelTask(tb, levelY, range) && !tb.IsBurned && tb.GetComponentInParent<BoltContainmentUnit>() == null)
+            { TorchBurnable c = tb; tasks.Add(new LevelTask { label = "Melt " + PrettyTaskName(c.name), go = c.gameObject, isDone = () => c == null || c.IsBurned }); }
 
-        int total = done.Count;
+        int total = tasks.Count;
+        var names = new List<string>();
+        foreach (LevelTask t in tasks) names.Add(t.label);
+        Debug.Log("[BOLT] Level 2 tasks before the containment unit appears (" + total + "): " + string.Join(", ", names));
         if (total == 0)
             yield break;
 
-        int shown = -1;
+        skipRequested = false;
+        string shownBody = null;
         while (true)
         {
+            if (skipRequested)
+            {
+                // Enter / F9 in the editor: skip the remaining level 2 tasks
+                skipRequested = false;
+                Debug.Log("[BOLT] Level 2 tasks skipped");
+                break;
+            }
+
             int finished = 0;
-            foreach (Func<bool> f in done)
-                if (f()) finished++;
+            var left = new List<string>();
+            foreach (LevelTask t in tasks)
+            {
+                if (t.isDone()) { finished++; continue; }
+                left.Add(t.label);
+                // Keep the remaining tasks highlighted so the player can find them
+                Outline ol = t.go != null ? t.go.GetComponent<Outline>() : null;
+                if (ol != null && !ol.enabled) ol.enabled = true;
+            }
             if (finished >= total)
                 break;
-            if (finished != shown && tutorialUI != null)
+
+            string body = "Done " + finished + " / " + total + "\nLeft: " + string.Join(", ", left);
+            if (body != shownBody && tutorialUI != null)
             {
-                shown = finished;
-                tutorialUI.ShowHint("FACTORY TASKS", "Tasks done: " + finished + " / " + total);
+                shownBody = body;
+                tutorialUI.ShowHint("FACTORY TASKS", body);
             }
             yield return new WaitForSeconds(0.25f);
         }
         if (tutorialUI != null)
             tutorialUI.ShowHintComplete("FACTORY TASKS DONE");
         yield return new WaitForSeconds(1.2f);
+    }
+
+    private static string PrettyTaskName(string n)
+    {
+        n = System.Text.RegularExpressions.Regex.Replace(n, @"\s*\(\d+\)", "");
+        n = n.Replace("ScissorsInteractible", "").Replace("Interactible", "").Replace(" End", "").Trim();
+        return n.Length > 0 ? n : "object";
+    }
+
+    // A level-2 task: at the cauldron's height (level 1 tutorial props are far below) and something the player can hit
+    private static bool IsLevelTask(Component c, float levelY, float range)
+    {
+        if (c == null || !c.gameObject.activeInHierarchy)
+            return false;
+        if (Mathf.Abs(c.transform.position.y - levelY) >= range)
+            return false;
+        foreach (Collider col in c.GetComponentsInChildren<Collider>())
+            if (col.enabled)
+                return true;
+        return false;
     }
 
     // The scrap in the cauldron (TorchBurnable) melts: the pipes sticking out of the cauldron sink in and disappear.

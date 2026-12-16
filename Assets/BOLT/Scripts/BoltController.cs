@@ -173,6 +173,17 @@ public class BoltController : MonoBehaviour
 
     public void TeleportTo(Vector3 bodyCenter, Vector3 lookAtPoint)
     {
+        // A flight that was started before the teleport would keep flying to its old target
+        // (e.g. back down to level 1 through the floor after the elevator), so it is cancelled here.
+        if (flightRoutine != null)
+        {
+            StopCoroutine(flightRoutine);
+            flightRoutine = null;
+            if (anim != null && isActiveAndEnabled)
+                anim.CrossFadeInFixedTime(StateName(CurrentEmotion), emotionCrossFade);
+        }
+        retargeted = false;
+
         anchorPos = bodyCenter - Vector3.up * bodyCenterHeight;
         anchorRot = FacingTo(lookAtPoint - anchorPos, true);
         hasAnchor = true;
@@ -185,6 +196,7 @@ public class BoltController : MonoBehaviour
         bankVelocity = 0f;
         pitchOffset = 0f;
         pitchVelocity = 0f;
+        flightTarget = anchorPos;
         transform.position = anchorPos;
         transform.rotation = anchorRot;
     }
