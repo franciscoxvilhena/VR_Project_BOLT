@@ -48,6 +48,11 @@ public class BoltController : MonoBehaviour
     public float baseHoverPitch = 0.96f;
     public float maxHoverPitch = 1.25f;
 
+    [Header("Physical Knockback")]
+    public float knockStiffness = 18f;
+    public float knockDamping = 4.0f;
+    public float maxKnockDistance = 1.35f;
+
     public UnityEvent onArrived = new UnityEvent();
 
     private const string FlyStartState = "BOLT_Fly_Start";
@@ -69,10 +74,14 @@ public class BoltController : MonoBehaviour
     private float pitchOffset;
     private float pitchVelocity;
     private float noiseSeed;
+    private Vector3 knockOffset;
+    private Vector3 knockVelocity;
+    private Vector3 spinOffsetEuler;
+    private Vector3 spinVelocityEuler;
 
     public BoltEmotion CurrentEmotion { get; private set; } = BoltEmotion.Standard;
     public bool IsFlying => flightRoutine != null;
-    public Vector3 BodyCenter => (hasAnchor ? anchorPos : transform.position) + Vector3.up * bodyCenterHeight;
+    public Vector3 BodyCenter => (hasAnchor ? anchorPos : transform.position) + knockOffset + Vector3.up * bodyCenterHeight;
 
     private void Awake()
     {
@@ -104,6 +113,10 @@ public class BoltController : MonoBehaviour
             flightRoutine = null;
         }
         velocity = Vector3.zero;
+        knockOffset = Vector3.zero;
+        knockVelocity = Vector3.zero;
+        spinOffsetEuler = Vector3.zero;
+        spinVelocityEuler = Vector3.zero;
     }
 
     private void LateUpdate()
@@ -118,6 +131,24 @@ public class BoltController : MonoBehaviour
             velocity = Vector3.MoveTowards(velocity, Vector3.zero, acceleration * Time.deltaTime);
         }
 
+        float dt = Time.deltaTime;
+        if (dt > 0f)
+        {
+            Vector3 springAccel = -knockStiffness * knockOffset - knockDamping * knockVelocity;
+            knockVelocity += springAccel * dt;
+            knockOffset += knockVelocity * dt;
+            if (knockOffset.magnitude > maxKnockDistance)
+            {
+                knockOffset = knockOffset.normalized * maxKnockDistance;
+                if (Vector3.Dot(knockVelocity, knockOffset) > 0f)
+                    knockVelocity *= -0.35f;
+            }
+
+            Vector3 rotAccel = -26f * spinOffsetEuler - 5.2f * spinVelocityEuler;
+            spinVelocityEuler += rotAccel * dt;
+            spinOffsetEuler += spinVelocityEuler * dt;
+        }
+
         float speedRatio = Mathf.Clamp01(velocity.magnitude / Mathf.Max(maxSpeed, 0.1f));
         float hoverScale = Mathf.Lerp(1f, 0.3f, speedRatio);
         float t = Time.time * hoverFrequency + noiseSeed;
@@ -130,8 +161,8 @@ public class BoltController : MonoBehaviour
         float swayRoll = Mathf.Sin(t * 2.1f) * hoverRollAmplitude * hoverScale;
         float swayPitch = Mathf.Cos(t * 1.6f) * hoverPitchAmplitude * hoverScale;
 
-        transform.position = anchorPos + hoverPos;
-        transform.rotation = anchorRot * Quaternion.Euler(swayPitch + pitchOffset, 0f, swayRoll + bankAngle);
+        transform.position = anchorPos + knockOffset + hoverPos;
+        transform.rotation = anchorRot * Quaternion.Euler(swayPitch + pitchOffset + spinOffsetEuler.x, spinOffsetEuler.y, swayRoll + bankAngle + spinOffsetEuler.z);
 
         if (hoverLoopSource != null && hoverLoopSource.isPlaying)
         {
@@ -146,12 +177,28 @@ public class BoltController : MonoBehaviour
         anchorRot = FacingTo(lookAtPoint - anchorPos, true);
         hasAnchor = true;
         velocity = Vector3.zero;
+        knockOffset = Vector3.zero;
+        knockVelocity = Vector3.zero;
+        spinOffsetEuler = Vector3.zero;
+        spinVelocityEuler = Vector3.zero;
         bankAngle = 0f;
         bankVelocity = 0f;
         pitchOffset = 0f;
         pitchVelocity = 0f;
         transform.position = anchorPos;
         transform.rotation = anchorRot;
+    }
+
+    public void ApplyKnockback(Vector3 impulseVelocity, float spinStrength = 1f)
+    {
+        knockVelocity = Vector3.ClampMagnitude(knockVelocity + impulseVelocity, 6.5f);
+        float s = Mathf.Clamp(spinStrength, 0.2f, 4f);
+        spinVelocityEuler += new Vector3(
+            -UnityEngine.Random.Range(160f, 260f) * s,
+            UnityEngine.Random.Range(-220f, 220f) * s,
+            UnityEngine.Random.Range(-180f, 180f) * s);
+        if (sfxSource != null && flyWhooshClip != null)
+            sfxSource.PlayOneShot(flyWhooshClip, 0.55f);
     }
 
     public void SetEmotion(BoltEmotion emotion)

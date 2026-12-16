@@ -490,6 +490,16 @@ public class BoltTutorialDirector : MonoBehaviour
         if (factoryQuests == null)
             factoryQuests = gameObject.AddComponent<BoltFactoryQuestController>();
 
+        if (interruptVoiceClips == null || interruptVoiceClips.Length == 0)
+        {
+            interruptVoiceClips = new AudioClip[]
+            {
+                Resources.Load<AudioClip>("Audio/Voice_L2/VO_Int_01_WasntFinished"),
+                Resources.Load<AudioClip>("Audio/Voice_L2/VO_Int_02_Seriously"),
+                Resources.Load<AudioClip>("Audio/Voice_L2/VO_Int_03_Speedrunner")
+            };
+        }
+
         BuildFallbackAngryClip();
 
         if (gestureSystem != null)

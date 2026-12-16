@@ -17,6 +17,8 @@ public class BoltFactoryQuestController : MonoBehaviour
     public AudioSource questAudioSource;
     public AudioClip breachAlarmClip;
     public AudioClip propCompleteClip;
+    public AudioClip welcomeVoiceClip;
+    public AudioClip breachVoiceClip;
 
     public UnityEvent onAmbushTriggered = new UnityEvent();
 
@@ -96,6 +98,10 @@ public class BoltFactoryQuestController : MonoBehaviour
             synthAlarmClip = CreateAlarmClip("FactoryBreachAlarm", 0.55f);
         if (synthDoneClip == null)
             synthDoneClip = CreateChimeClip("FactoryQuestDone", 0.25f);
+        if (welcomeVoiceClip == null)
+            welcomeVoiceClip = Resources.Load<AudioClip>("Audio/Voice_L2/VO_L2_01_Factory_Welcome");
+        if (breachVoiceClip == null)
+            breachVoiceClip = Resources.Load<AudioClip>("Audio/Voice_L2/VO_L2_02_Override_Panic");
     }
 
     private AudioClip CreateAlarmClip(string clipName, float dur)
@@ -170,9 +176,12 @@ public class BoltFactoryQuestController : MonoBehaviour
         if (ui != null)
             ui.ShowHint("FACTORY SHIFT", "Complete 3 maintenance tasks");
 
+        PlayQuestClip(welcomeVoiceClip, 0.9f);
+        float introDur = welcomeVoiceClip != null ? Mathf.Max(2.6f, welcomeVoiceClip.length + 0.35f) : 2.6f;
+
         skipStepRequested = false;
         float introT = 0f;
-        while (introT < 2.6f && !skipStepRequested)
+        while (introT < introDur && !skipStepRequested)
         {
             introT += Time.deltaTime;
             yield return null;
@@ -294,11 +303,14 @@ public class BoltFactoryQuestController : MonoBehaviour
         if (ui != null)
             ui.ShowHint("OVERRIDE BREACH!", "B.O.L.T. locked down — defend yourself!");
 
+        PlayQuestClip(breachVoiceClip, 0.92f);
+        float twistDur = breachVoiceClip != null ? Mathf.Max(2.8f, breachVoiceClip.length + 0.35f) : 2.8f;
+
         onAmbushTriggered.Invoke();
 
         skipStepRequested = false;
         float twistT = 0f;
-        while (twistT < 2.8f && !skipStepRequested)
+        while (twistT < twistDur && !skipStepRequested)
         {
             twistT += Time.deltaTime;
             yield return null;
