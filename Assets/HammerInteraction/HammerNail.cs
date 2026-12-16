@@ -23,6 +23,7 @@ public class HammerNail : MonoBehaviour
     [SerializeField] private float flashDuration = 0.15f;
 
     public UnityEvent onNailDone;
+    public bool IsDone => hits >= hitsNeeded;
 
     private int hits = 0;
     private float lastHitTime = -10f;
@@ -137,6 +138,7 @@ public class HammerNail : MonoBehaviour
     public void Hit()
     {
         hits++;
+        ToolSounds.HammerHit();
         transform.position -= transform.up * sinkPerHit;
         Debug.Log("Nail hit " + hits + " of " + hitsNeeded);
 

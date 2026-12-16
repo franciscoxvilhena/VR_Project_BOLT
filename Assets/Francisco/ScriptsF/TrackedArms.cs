@@ -60,12 +60,7 @@ namespace VRPrototype
                 frameSource = FindSource() as IHandFrameSource;
 
             var prefab = Resources.Load<GameObject>("Arms");
-            if (prefab == null)
-            {
-                Debug.LogError("TrackedArms: Resources/Arms.fbx not found");
-                enabled = false;
-                return;
-            }
+            if (prefab == null) { Debug.LogError("TrackedArms: Resources/Arms.fbx not found"); enabled = false; return; }
 
             model = Instantiate(prefab);
             model.name = "TrackedArms (runtime)";
@@ -95,20 +90,13 @@ namespace VRPrototype
         void OnDestroy()
         {
             if (model != null) Destroy(model);
-            foreach (var r in hiddenRenderers)
-                if (r != null) r.forceRenderingOff = false;
+            foreach (var r in hiddenRenderers) if (r != null) r.forceRenderingOff = false;
         }
 
         void LateUpdate()
         {
-            if (Time.unscaledTime >= nextHandScan)
-            {
-                nextHandScan = Time.unscaledTime + 1f;
-                HideDefaultHands();
-            }
-
-            if (head == null && Camera.main != null)
-                head = Camera.main.transform;
+            if (Time.unscaledTime >= nextHandScan) { nextHandScan = Time.unscaledTime + 1f; HideDefaultHands(); }
+            if (head == null && Camera.main != null) head = Camera.main.transform;
 
             Quaternion body = Quaternion.identity;
             if (head != null)
@@ -120,8 +108,7 @@ namespace VRPrototype
             }
 
             AnimateToolSwap();
-            foreach (var rig in rigs)
-                if (rig != null) UpdateArm(rig, body);
+            foreach (var rig in rigs) if (rig != null) UpdateArm(rig, body);
         }
 
         // 0-15% cuff opens, 15-45% old hand/tool goes in, 55-85% new one comes out, 85-100% cuff closes
@@ -149,27 +136,19 @@ namespace VRPrototype
             bool visible = armVisible[(int)rig.Side] && frame != null && frame.IsTracked
                            && Time.realtimeSinceStartup - frame.SampleTime <= trackingTimeout;
 
+            bool prosthetic = controller != null && controller.prostheticSide == rig.Side;
             if (visible)
             {
-                bool prosthetic = controller != null && controller.prostheticSide == rig.Side;
                 rig.FitScaleToHand(frame, Time.deltaTime);
-
-                float mirror = rig.Side == HandSide.Left ? -1f : 1f;
-                Vector3 shoulder = Vector3.zero;
-                Vector3 pole = Vector3.down;
-                if (head != null)
-                {
-                    shoulder = head.position + body * Vector3.Scale(shoulderOffset, new Vector3(mirror, 1f, 1f));
-                    pole = body * Vector3.Scale(elbowDirection, new Vector3(mirror, 1f, 1f));
-                }
-
+                var mirror = new Vector3(rig.Side == HandSide.Left ? -1f : 1f, 1f, 1f);
+                Vector3 shoulder = head != null ? head.position + body * Vector3.Scale(shoulderOffset, mirror) : Vector3.zero;
+                Vector3 pole = head != null ? body * Vector3.Scale(elbowDirection, mirror) : Vector3.down;
                 visible = rig.Apply(frame, head != null, shoulder, pole, forearmFollowsHand);
-
                 if (visible && prosthetic && forearmAnchor != null)
                     forearmAnchor.SetPositionAndRotation(rig.WristPosition, rig.ForearmRotation);
             }
 
-            bool metal = prostheticArm && rig.Prosthetic != null && controller != null && controller.prostheticSide == rig.Side;
+            bool metal = prostheticArm && rig.Prosthetic != null && prosthetic;
             rig.Renderer.enabled = visible && !metal;
             if (rig.Prosthetic != null) rig.Prosthetic.enabled = visible && metal;
         }
@@ -178,11 +157,7 @@ namespace VRPrototype
         {
             foreach (var driver in FindObjectsByType<XRHandSkeletonDriver>(FindObjectsSortMode.None))
                 foreach (var r in driver.GetComponentsInChildren<Renderer>(true))
-                {
-                    if (r.forceRenderingOff) continue;
-                    r.forceRenderingOff = true;
-                    hiddenRenderers.Add(r);
-                }
+                    if (!r.forceRenderingOff) { r.forceRenderingOff = true; hiddenRenderers.Add(r); }
         }
     }
 
@@ -243,11 +218,7 @@ namespace VRPrototype
                 for (int k = 0; k < chain.Length - 1; k++)
                     rig.bones[chain[k]] = Find(((HandJoint)chain[k]).ToString());
 
-            if (missing.Count > 0)
-            {
-                Debug.LogError("TrackedArms: arm model is missing bones: " + string.Join(", ", missing));
-                return null;
-            }
+            if (missing.Count > 0) { Debug.LogError("TrackedArms: arm model is missing bones: " + string.Join(", ", missing)); return null; }
 
             foreach (var r in root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
                 if (Array.IndexOf(r.bones, rig.forearm) >= 0)
@@ -260,11 +231,7 @@ namespace VRPrototype
                     r.enabled = false;
                 }
 
-            if (rig.Renderer == null)
-            {
-                Debug.LogError("TrackedArms: no skinned mesh is bound to " + prefix + "Forearm");
-                return null;
-            }
+            if (rig.Renderer == null) { Debug.LogError("TrackedArms: no skinned mesh is bound to " + prefix + "Forearm"); return null; }
 
             // the two halves of the prosthetic's wrist cuff slide apart along the line between them
             if (byName.TryGetValue(prefix + "CuffTop", out rig.cuffTop) && byName.TryGetValue(prefix + "CuffBottom", out rig.cuffBottom))
@@ -355,17 +322,14 @@ namespace VRPrototype
             if (!frame.Valid[W] || !frame.Valid[I] || !frame.Valid[M] || !frame.Valid[L])
                 return false;
 
-            Vector3 wrist = frame.Positions[W];
-            Vector3 index = frame.Positions[I];
-            Vector3 little = frame.Positions[L];
+            Vector3 wrist = frame.Positions[W], index = frame.Positions[I], little = frame.Positions[L];
             Vector3 palmForward = frame.Positions[M] - wrist;
             Vector3 palmNormal = Vector3.Cross(index - wrist, little - wrist);
             if (palmForward.sqrMagnitude < 1e-8f || palmNormal.sqrMagnitude < 1e-12f)
                 return false;
 
             armature.localScale = armatureScale * scale;
-            float upperLen = upperLength * scale;
-            float foreLen = foreLength * scale;
+            float upperLen = upperLength * scale, foreLen = foreLength * scale;
 
             Vector3 back = -palmForward.normalized;
             Vector3 elbow = wrist + back * foreLen;
@@ -400,18 +364,12 @@ namespace VRPrototype
             {
                 Transform metacarpal = bones[chain[0]];
                 metacarpal.localScale = restScale[chain[0]] * Mathf.Max(1f - HandIn, 0.0001f);
-                if (HandIn >= 1f)
-                {
-                    metacarpal.position = wrist;
-                    continue;
-                }
+                if (HandIn >= 1f) { metacarpal.position = wrist; continue; }
 
                 Quaternion parentDelta = palmDelta;
                 for (int k = 0; k < chain.Length - 1; k++)
                 {
                     int joint = chain[k], next = chain[k + 1];
-
-                
                     Vector3 from = k == 0 ? wrist : frame.Positions[joint];
                     Quaternion delta = parentDelta;
                     if ((k == 0 || frame.Valid[joint]) && frame.Valid[next])

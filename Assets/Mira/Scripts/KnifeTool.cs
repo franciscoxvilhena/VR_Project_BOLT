@@ -92,6 +92,7 @@ namespace VRPrototype
             if (BothConditionsMet())
             {
                 lostTimer = 0f;
+                ToolSounds.Cutting(holdTimer);
                 holdTimer += Time.deltaTime;
                 target.SetCutting(true);
                 onProgress.Invoke(Mathf.Clamp01(holdTimer / holdDuration));
