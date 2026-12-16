@@ -18,6 +18,7 @@ public class BoltBossFightController : MonoBehaviour
     public AudioClip bossHitClip;
     public AudioClip bossDefeatClip;
     public AudioClip[] phaseVoiceClips;
+    public AudioClip[] hitVoiceClips;
 
     private IHandFrameSource frameSource;
     private ScissorsTool scissorsTool;
@@ -44,6 +45,15 @@ public class BoltBossFightController : MonoBehaviour
     private Vector3 prevHammerPos;
     private bool hasPrevHammerPos;
     private Vector3 smoothedHammerVel;
+    private Vector3 prevRightHandPos;
+    private bool hasPrevRightHandPos;
+    private Vector3 smoothedRightHandVel;
+    private Vector3 prevLeftHandPos;
+    private bool hasPrevLeftHandPos;
+    private Vector3 smoothedLeftHandVel;
+    private float lastKnockTime = -10f;
+    private float lastHitVoiceTime = -10f;
+    private int hitVoiceCursor;
 
     private static readonly Color GreenScissors = new Color(0.18f, 0.92f, 0.42f, 1f);
     private static readonly Color OrangeTorch = new Color(1.0f, 0.54f, 0.10f, 1f);
@@ -183,8 +193,13 @@ public class BoltBossFightController : MonoBehaviour
         IsActive = true;
         EnsureAudioSource();
         BuildSynthAudio();
+        LoadDefaultVoiceClips();
         ResolveHelpers(gestures);
         EnsureLaserAndSparks();
+        hasPrevRightHandPos = false;
+        hasPrevLeftHandPos = false;
+        smoothedRightHandVel = Vector3.zero;
+        smoothedLeftHandVel = Vector3.zero;
         if (ui != null) ui.HideSubtitle();
 
         yield return StartCoroutine(PhaseIntro(bolt, ui, playerHead, tutorialInterruptCount));
@@ -342,6 +357,7 @@ public class BoltBossFightController : MonoBehaviour
         {
             swaySeed += Time.deltaTime;
             UpdateForearmHighlight(holoWheel, tools, ProstheticTool.Scissors);
+            UpdatePhysicalPushAndBonk(bolt, tools, gestures, head);
 
             if (bolt != null && head != null && !bolt.IsFlying)
             {
@@ -489,6 +505,7 @@ public class BoltBossFightController : MonoBehaviour
         while (meltProgress < 1f && !skipPhaseRequested)
         {
             UpdateForearmHighlight(holoWheel, tools, ProstheticTool.Torch);
+            UpdatePhysicalPushAndBonk(bolt, tools, gestures, head);
 
             if (bolt != null)
             {
@@ -505,6 +522,7 @@ public class BoltBossFightController : MonoBehaviour
             {
                 warnTimer += Time.deltaTime;
                 UpdateForearmHighlight(holoWheel, tools, ProstheticTool.Torch);
+                UpdatePhysicalPushAndBonk(bolt, tools, gestures, head);
                 Vector3 center = UpdateChestWeakpointPose(armorLock, bolt, head, 0.22f);
                 PulseWeakpointRing(armorLock, 0.85f);
 
@@ -534,6 +552,7 @@ public class BoltBossFightController : MonoBehaviour
             {
                 sweepTimer += Time.deltaTime;
                 UpdateForearmHighlight(holoWheel, tools, ProstheticTool.Torch);
+                UpdatePhysicalPushAndBonk(bolt, tools, gestures, head);
                 Vector3 center = UpdateChestWeakpointPose(armorLock, bolt, head, 0.22f);
 
                 float u = Mathf.Clamp01(sweepTimer / 2.2f);
@@ -572,6 +591,7 @@ public class BoltBossFightController : MonoBehaviour
             {
                 coolTimer += Time.deltaTime;
                 UpdateForearmHighlight(holoWheel, tools, ProstheticTool.Torch);
+                UpdatePhysicalPushAndBonk(bolt, tools, gestures, head);
                 Vector3 lockPos = UpdateChestWeakpointPose(armorLock, bolt, head, 0.22f);
                 PulseWeakpointRing(armorLock, 1.15f);
 
@@ -660,6 +680,7 @@ public class BoltBossFightController : MonoBehaviour
         while (sliceProgress < 1f && !skipPhaseRequested)
         {
             UpdateForearmHighlight(holoWheel, tools, ProstheticTool.Knife);
+            UpdatePhysicalPushAndBonk(bolt, tools, gestures, head);
 
             if (Time.time >= nextStrafeTime && bolt != null)
             {
@@ -739,6 +760,7 @@ public class BoltBossFightController : MonoBehaviour
             ui.ShowHint("4/4: HAMMER", "Tap BLUE -> Smash core");
 
         bool knockedOut = false;
+        Vector3 finalKnockImpulse = Vector3.zero;
         while (!knockedOut && !skipPhaseRequested)
         {
             UpdateForearmHighlight(holoWheel, tools, ProstheticTool.Hammer);
@@ -767,11 +789,17 @@ public class BoltBossFightController : MonoBehaviour
                 prevHammerPos = hammerPos;
                 hasPrevHammerPos = true;
 
-                if (Vector3.Distance(hammerPos, corePos) <= 0.27f && smoothedHammerVel.magnitude >= 0.55f)
+                Vector3 boltPos = bolt != null ? bolt.BodyCenter : corePos;
+                bool hitTarget = Vector3.Distance(hammerPos, corePos) <= 0.28f || Vector3.Distance(hammerPos, boltPos) <= 0.28f;
+                if (hitTarget && smoothedHammerVel.magnitude >= 0.55f)
                 {
-                    Vector3 toCore = (corePos - hammerPos).normalized;
+                    Vector3 aimTarget = Vector3.Distance(hammerPos, corePos) <= Vector3.Distance(hammerPos, boltPos) ? corePos : boltPos;
+                    Vector3 toCore = (aimTarget - hammerPos).normalized;
                     if (Vector3.Dot(smoothedHammerVel, toCore) >= 0.22f)
+                    {
+                        finalKnockImpulse = smoothedHammerVel.normalized * 5.2f + Vector3.up * 0.9f;
                         knockedOut = true;
+                    }
                 }
             }
             else
@@ -780,6 +808,9 @@ public class BoltBossFightController : MonoBehaviour
                 smoothedHammerVel = Vector3.zero;
             }
 
+            if (!knockedOut)
+                UpdatePhysicalPushAndBonk(bolt, tools, gestures, head, false);
+
             yield return null;
         }
 
@@ -787,6 +818,12 @@ public class BoltBossFightController : MonoBehaviour
         Vector3 hitPos = blueCore != null ? blueCore.transform.position : GetFrontPos(head, 0.62f, 0f, 0f);
         EmitSparks(hitPos, BlueHammer, 48);
         PlaySfx(bossHitClip != null ? bossHitClip : synthBossHit, 0.95f);
+        if (bolt != null)
+        {
+            if (finalKnockImpulse.sqrMagnitude < 0.1f && head != null)
+                finalKnockImpulse = (bolt.BodyCenter - head.position).normalized * 4.5f + Vector3.up * 0.8f;
+            bolt.ApplyKnockback(finalKnockImpulse, 2.8f);
+        }
         ClearWeakpoints();
         SetHighlightedTool(holoWheel, ProstheticTool.None);
         if (effects != null) effects.PlayStepDone();
@@ -810,12 +847,209 @@ public class BoltBossFightController : MonoBehaviour
         if (ui != null)
             ui.ShowHintComplete("B.O.L.T. DEFEATED");
 
-        yield return new WaitForSeconds(4.0f);
+        float victoryTimer = 0f;
+        while (victoryTimer < 4.5f)
+        {
+            victoryTimer += Time.deltaTime;
+            UpdatePhysicalPushAndBonk(bolt, null, null, head);
+            yield return null;
+        }
 
         if (ui != null)
         {
             ui.HideSubtitle();
             ui.HideHint();
+        }
+    }
+
+    private void LoadDefaultVoiceClips()
+    {
+        string[] phaseNames =
+        {
+            "VO_Boss_00_Intro_Breach",
+            "VO_Boss_01_Phase1_Scissors",
+            "VO_Boss_02_Phase2_Armor",
+            "VO_Boss_03_Phase3_Titanium",
+            "VO_Boss_04_Defeat"
+        };
+
+        if (phaseVoiceClips == null || phaseVoiceClips.Length < phaseNames.Length)
+        {
+            AudioClip[] expanded = new AudioClip[phaseNames.Length];
+            if (phaseVoiceClips != null)
+                Array.Copy(phaseVoiceClips, expanded, Mathf.Min(phaseVoiceClips.Length, phaseNames.Length));
+            phaseVoiceClips = expanded;
+        }
+
+        for (int i = 0; i < phaseNames.Length; i++)
+        {
+            if (phaseVoiceClips[i] == null)
+                phaseVoiceClips[i] = Resources.Load<AudioClip>("Audio/Voice_L2/" + phaseNames[i]);
+        }
+
+        string[] hitNames =
+        {
+            "VO_Hit_01_Ouch",
+            "VO_Hit_02_StopIt",
+            "VO_Hit_03_ComeOn"
+        };
+
+        if (hitVoiceClips == null || hitVoiceClips.Length == 0)
+        {
+            hitVoiceClips = new AudioClip[hitNames.Length];
+            for (int i = 0; i < hitNames.Length; i++)
+                hitVoiceClips[i] = Resources.Load<AudioClip>("Audio/Voice_L2/" + hitNames[i]);
+        }
+    }
+
+    private void UpdatePhysicalPushAndBonk(
+        BoltController bolt,
+        HandTransformationController tools,
+        HandGestureSystem gestures,
+        Transform head,
+        bool allowHammerWhack = true)
+    {
+        if (bolt == null)
+            return;
+
+        float dt = Time.deltaTime;
+        bool hasRight = false;
+        Vector3 rightPos = Vector3.zero;
+        bool isHammer = allowHammerWhack && tools != null && tools.currentTool == ProstheticTool.Hammer;
+
+        if (isHammer && tools.hammerVisual != null)
+        {
+            tools.GetToolZone(tools.hammerVisual, new Vector3(0f, 0f, 0.06f), new Vector3(0.05f, 0.05f, 0.07f), false, out rightPos, out _, out _);
+            hasRight = true;
+        }
+        else if (frameSource != null && frameSource.IsRunning)
+        {
+            HandSide rightSide = tools != null ? tools.prostheticSide : HandSide.Right;
+            HandFrame rf = frameSource.GetFrame(rightSide);
+            if (rf != null && rf.IsTracked)
+            {
+                if (rf.IsValid(HandJoint.Palm))
+                {
+                    rightPos = rf.GetPosition(HandJoint.Palm);
+                    hasRight = true;
+                }
+                else if (rf.IsValid(HandJoint.IndexTip))
+                {
+                    rightPos = rf.GetPosition(HandJoint.IndexTip);
+                    hasRight = true;
+                }
+            }
+        }
+
+        if (hasRight)
+        {
+            if (hasPrevRightHandPos && dt > 0f)
+            {
+                Vector3 rawV = Vector3.ClampMagnitude((rightPos - prevRightHandPos) / dt, 10f);
+                smoothedRightHandVel = Vector3.Lerp(smoothedRightHandVel, rawV, 1f - Mathf.Exp(-14f * dt));
+            }
+            prevRightHandPos = rightPos;
+            hasPrevRightHandPos = true;
+        }
+        else
+        {
+            hasPrevRightHandPos = false;
+            smoothedRightHandVel = Vector3.zero;
+        }
+
+        bool hasLeft = false;
+        Vector3 leftPos = Vector3.zero;
+        if (frameSource != null && frameSource.IsRunning)
+        {
+            HandSide leftSide = (tools != null && tools.prostheticSide == HandSide.Left) ? HandSide.Right : HandSide.Left;
+            HandFrame lf = frameSource.GetFrame(leftSide);
+            if (lf != null && lf.IsTracked)
+            {
+                if (lf.IsValid(HandJoint.Palm))
+                {
+                    leftPos = lf.GetPosition(HandJoint.Palm);
+                    hasLeft = true;
+                }
+                else if (lf.IsValid(HandJoint.IndexTip))
+                {
+                    leftPos = lf.GetPosition(HandJoint.IndexTip);
+                    hasLeft = true;
+                }
+            }
+        }
+
+        if (hasLeft)
+        {
+            if (hasPrevLeftHandPos && dt > 0f)
+            {
+                Vector3 rawV = Vector3.ClampMagnitude((leftPos - prevLeftHandPos) / dt, 10f);
+                smoothedLeftHandVel = Vector3.Lerp(smoothedLeftHandVel, rawV, 1f - Mathf.Exp(-14f * dt));
+            }
+            prevLeftHandPos = leftPos;
+            hasPrevLeftHandPos = true;
+        }
+        else
+        {
+            hasPrevLeftHandPos = false;
+            smoothedLeftHandVel = Vector3.zero;
+        }
+
+        if (Time.time - lastKnockTime < 0.42f)
+            return;
+
+        Vector3 bodyCenter = bolt.BodyCenter;
+
+        if (isHammer && hasRight && Vector3.Distance(rightPos, bodyCenter) <= 0.29f && smoothedRightHandVel.magnitude >= 0.45f)
+        {
+            Vector3 dir = smoothedRightHandVel.magnitude > 0.1f ? smoothedRightHandVel.normalized : (bodyCenter - rightPos).normalized;
+            float speed = Mathf.Clamp(smoothedRightHandVel.magnitude * 2.4f, 3.0f, 6.2f);
+            bolt.ApplyKnockback(dir * speed + Vector3.up * 0.75f, 2.2f);
+            EmitSparks(bodyCenter, BlueHammer, 18);
+            PlaySfx(bossHitClip != null ? bossHitClip : synthBossHit, 0.78f);
+            bolt.SetEmotion(BoltEmotion.Angry);
+            PlayHitBark();
+            lastKnockTime = Time.time;
+            return;
+        }
+
+        bool rightBarePush = hasRight && !isHammer && (tools == null || tools.currentTool == ProstheticTool.None || Vector3.Distance(rightPos, bodyCenter) <= 0.19f);
+        if (rightBarePush && Vector3.Distance(rightPos, bodyCenter) <= 0.22f && (smoothedRightHandVel.magnitude >= 0.22f || Vector3.Distance(rightPos, bodyCenter) <= 0.15f))
+        {
+            Vector3 pushDir = smoothedRightHandVel.magnitude >= 0.22f ? smoothedRightHandVel.normalized : (bodyCenter - rightPos).normalized;
+            float pushSpeed = Mathf.Clamp(Mathf.Max(smoothedRightHandVel.magnitude, 0.85f) * 1.75f, 1.5f, 3.6f);
+            bolt.ApplyKnockback(pushDir * pushSpeed + Vector3.up * 0.22f, 1.15f);
+            EmitSparks(bodyCenter, new Color(0.4f, 0.95f, 1f, 1f), 8);
+            PlaySfx(weakpointHitClip != null ? weakpointHitClip : synthWeakpointHit, 0.42f);
+            bolt.SetEmotion(BoltEmotion.Angry);
+            PlayHitBark();
+            lastKnockTime = Time.time;
+            return;
+        }
+
+        if (hasLeft && Vector3.Distance(leftPos, bodyCenter) <= 0.22f && (smoothedLeftHandVel.magnitude >= 0.22f || Vector3.Distance(leftPos, bodyCenter) <= 0.15f))
+        {
+            Vector3 pushDir = smoothedLeftHandVel.magnitude >= 0.22f ? smoothedLeftHandVel.normalized : (bodyCenter - leftPos).normalized;
+            float pushSpeed = Mathf.Clamp(Mathf.Max(smoothedLeftHandVel.magnitude, 0.85f) * 1.75f, 1.5f, 3.6f);
+            bolt.ApplyKnockback(pushDir * pushSpeed + Vector3.up * 0.22f, 1.15f);
+            EmitSparks(bodyCenter, new Color(0.4f, 0.95f, 1f, 1f), 8);
+            PlaySfx(weakpointHitClip != null ? weakpointHitClip : synthWeakpointHit, 0.42f);
+            bolt.SetEmotion(BoltEmotion.Angry);
+            PlayHitBark();
+            lastKnockTime = Time.time;
+        }
+    }
+
+    private void PlayHitBark()
+    {
+        if (Time.time - lastHitVoiceTime < 1.5f || hitVoiceClips == null || hitVoiceClips.Length == 0)
+            return;
+
+        AudioClip clip = hitVoiceClips[hitVoiceCursor % hitVoiceClips.Length];
+        hitVoiceCursor++;
+        if (clip != null && bossAudioSource != null)
+        {
+            lastHitVoiceTime = Time.time;
+            bossAudioSource.PlayOneShot(clip, 0.88f);
         }
     }
 
