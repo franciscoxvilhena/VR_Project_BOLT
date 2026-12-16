@@ -20,6 +20,20 @@ public class BoltBossFightController : MonoBehaviour
     public AudioClip[] phaseVoiceClips;
     public AudioClip[] hitVoiceClips;
 
+    [Header("Laser hit: taser zap")]
+    [Tooltip("When the laser touches the player, the view crackles with static and a taser buzz plays")]
+    public bool taserOnLaserHit = true;
+    [Tooltip("Leave empty for the built-in taser crackle")]
+    public AudioClip taserClip;
+
+    [Header("Ending: switch-off after victory")]
+    [Tooltip("After BOLT's last line the picture collapses and goes black, like a TV being switched off")]
+    public bool shutdownAfterVictory = true;
+    [Tooltip("Pause between the end of BOLT's last line and the switch-off (seconds)")]
+    public float shutdownDelayAfterVoice = 0.6f;
+    [Tooltip("Leave empty for the built-in CRT switch-off sound")]
+    public AudioClip shutdownClip;
+
     private IHandFrameSource frameSource;
     private ScissorsTool scissorsTool;
 
@@ -569,6 +583,8 @@ public class BoltBossFightController : MonoBehaviour
                         if (bolt != null)
                             bolt.SetEmotion(BoltEmotion.Laugh);
                         PlaySfx(weakpointHitClip != null ? weakpointHitClip : synthWeakpointHit, 0.55f);
+                        if (taserOnLaserHit)
+                            BoltTaserEffect.Play(head, taserClip);
                     }
                 }
                 yield return null;
@@ -837,6 +853,9 @@ public class BoltBossFightController : MonoBehaviour
 
         PlaySfx(bossDefeatClip != null ? bossDefeatClip : synthBossDefeat, 0.82f);
         PlayVoiceSlot(4);
+        float voiceLength = phaseVoiceClips != null && phaseVoiceClips.Length > 4 && phaseVoiceClips[4] != null
+            ? phaseVoiceClips[4].length
+            : 0f;
 
         if (bolt != null)
         {
@@ -847,8 +866,10 @@ public class BoltBossFightController : MonoBehaviour
         if (ui != null)
             ui.ShowHintComplete("B.O.L.T. DEFEATED");
 
+        // Wait until BOLT has finished speaking (and at least the old 4.5 s)
+        float victoryDuration = Mathf.Max(4.5f, voiceLength + (shutdownAfterVictory ? shutdownDelayAfterVoice : 0f));
         float victoryTimer = 0f;
-        while (victoryTimer < 4.5f)
+        while (victoryTimer < victoryDuration)
         {
             victoryTimer += Time.deltaTime;
             UpdatePhysicalPushAndBonk(bolt, null, null, head);
@@ -859,6 +880,17 @@ public class BoltBossFightController : MonoBehaviour
         {
             ui.HideSubtitle();
             ui.HideHint();
+        }
+
+        if (shutdownAfterVictory)
+        {
+            BoltShutdownEffect fx = BoltShutdownEffect.Play(head, shutdownClip);
+            while (fx != null && !fx.IsDone)
+                yield return null;
+
+            // Keep it black under everything else too
+            if (ui != null)
+                ui.SetBlackout(true, string.Empty);
         }
     }
 

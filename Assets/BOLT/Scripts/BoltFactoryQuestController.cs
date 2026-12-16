@@ -10,6 +10,20 @@ public class BoltFactoryQuestController : MonoBehaviour
 {
     public bool IsRunning { get; private set; }
 
+    [Header("Station")]
+    [Tooltip("Height of the station's table top above the surface the player stands on (meters)")]
+    public float stationTopHeight = 0.95f;
+
+    [Header("B.O.L.T. containment at the cauldron")]
+    [Tooltip("Task 3 melts the lock of BOLT's containment unit, built next to the cauldron, instead of a lock on the table")]
+    public bool containmentAtCauldron = true;
+    [Tooltip("Name of the cauldron object in the scene")]
+    public string cauldronObjectName = "Cauldron";
+    [Tooltip("Sideways shift of the unit from the cauldron, as seen by the player (meters)")]
+    public float containmentSideOffset = 0.35f;
+    [Tooltip("Gap between the cauldron's edge and the unit, towards the player (meters)")]
+    public float containmentGap = 0.3f;
+
     [Header("Optional Scene Overrides")]
     public ScissorsCuttable customCable;
     public KnifeCuttable customCrate;
@@ -36,6 +50,8 @@ public class BoltFactoryQuestController : MonoBehaviour
     private ScissorsCuttable activeCable;
     private KnifeCuttable activeCrate;
     private TorchBurnable activeLock;
+    private BoltContainmentUnit containmentUnit;
+    private BoltController cachedBolt;
 
     private bool cableDone;
     private bool crateDone;
@@ -161,6 +177,7 @@ public class BoltFactoryQuestController : MonoBehaviour
         IsRunning = true;
         EnsureAudio();
         cachedUI = ui;
+        cachedBolt = bolt;
         if (ui != null) ui.HideSubtitle();
 
         HookToolProgress();
@@ -266,7 +283,9 @@ public class BoltFactoryQuestController : MonoBehaviour
             bolt.FlyTo(GetFrontPos(playerHead, 1.08f, 0.30f, 0.12f), activeLock.transform);
         }
         if (ui != null)
-            ui.ShowHint("FACTORY 3/3: OVERRIDE LOCK", "Tap ORANGE -> Melt reactor lock");
+            ui.ShowHint("FACTORY 3/3: OVERRIDE LOCK", containmentUnit != null
+                ? "Tap ORANGE -> Melt B.O.L.T. containment lock"
+                : "Tap ORANGE -> Melt reactor lock");
 
         while (!lockDone)
         {
@@ -344,9 +363,11 @@ public class BoltFactoryQuestController : MonoBehaviour
         if (forward.sqrMagnitude < 0.001f) forward = Vector3.left;
         forward.Normalize();
 
+        // Top face of the platform the player stands on, not its centre
         float floorY = platformRoot != null
-            ? platformRoot.position.y
+            ? BoltTutorialDirector.GetSurfaceTopY(platformRoot)
             : (playerHead != null ? playerHead.position.y - 1.48f : 0f);
+        float top = Mathf.Max(0.5f, stationTopHeight);
 
         Vector3 baseOrigin = playerHead != null
             ? new Vector3(playerHead.position.x, floorY, playerHead.position.z)
@@ -367,25 +388,26 @@ public class BoltFactoryQuestController : MonoBehaviour
         Material lockMat = CreateLitMat(urpLit, new Color(0.96f, 0.42f, 0.08f, 1f), 0.3f, 0.45f, new Color(1.1f, 0.42f, 0.06f));
         Material slagMat = CreateLitMat(urpLit, new Color(0.22f, 0.10f, 0.05f, 1f), 0.2f, 0.2f, new Color(0.45f, 0.12f, 0.02f));
 
-        CreateBox("StationTop", stationRoot.transform, new Vector3(0f, 0.79f, 0f), new Vector3(1.18f, 0.06f, 0.46f), benchMat, false);
-        CreateBox("StationLegL", stationRoot.transform, new Vector3(-0.52f, 0.39f, 0f), new Vector3(0.08f, 0.78f, 0.38f), benchMat, false);
-        CreateBox("StationLegR", stationRoot.transform, new Vector3(0.52f, 0.39f, 0f), new Vector3(0.08f, 0.78f, 0.38f), benchMat, false);
-        CreateBox("StationTrim", stationRoot.transform, new Vector3(0f, 0.80f, -0.232f), new Vector3(1.18f, 0.022f, 0.01f), trimMat, false);
+        float legHeight = top - 0.04f;
+        CreateBox("StationTop", stationRoot.transform, new Vector3(0f, top - 0.03f, 0f), new Vector3(1.18f, 0.06f, 0.46f), benchMat, false);
+        CreateBox("StationLegL", stationRoot.transform, new Vector3(-0.52f, legHeight * 0.5f, 0f), new Vector3(0.08f, legHeight, 0.38f), benchMat, false);
+        CreateBox("StationLegR", stationRoot.transform, new Vector3(0.52f, legHeight * 0.5f, 0f), new Vector3(0.08f, legHeight, 0.38f), benchMat, false);
+        CreateBox("StationTrim", stationRoot.transform, new Vector3(0f, top - 0.02f, -0.232f), new Vector3(1.18f, 0.022f, 0.01f), trimMat, false);
 
         if (customCable == null)
-            BuildCableProp(stationRoot.transform, new Vector3(-0.36f, 0.82f, 0f), benchMat, redCableMat);
+            BuildCableProp(stationRoot.transform, new Vector3(-0.36f, top, 0f), benchMat, redCableMat);
         else
             activeCable = customCable;
 
         if (customCrate == null)
-            BuildCrateProp(stationRoot.transform, new Vector3(0f, 0.82f, 0f), crateMat, tapeMat);
+            BuildCrateProp(stationRoot.transform, new Vector3(0f, top, 0f), crateMat, tapeMat);
         else
             activeCrate = customCrate;
 
-        if (customOverrideLock == null)
-            BuildLockProp(stationRoot.transform, new Vector3(0.36f, 0.82f, 0f), benchMat, lockMat, slagMat);
-        else
+        if (customOverrideLock != null)
             activeLock = customOverrideLock;
+        else if (!TryBuildContainmentAtCauldron(playerHead))
+            BuildLockProp(stationRoot.transform, new Vector3(0.36f, top, 0f), benchMat, lockMat, slagMat);
 
         HookPropCallbacks();
     }
@@ -461,6 +483,31 @@ public class BoltFactoryQuestController : MonoBehaviour
         ol.enabled = false;
 
         activeCrate = root.AddComponent<KnifeCuttable>();
+    }
+
+    // Puts BOLT's containment unit next to the cauldron and makes its lock the task-3 target.
+    // Returns false when there is no cauldron in the scene (then the lock goes on the table as before).
+    private bool TryBuildContainmentAtCauldron(Transform playerHead)
+    {
+        if (!containmentAtCauldron)
+            return false;
+
+        if (containmentUnit == null)
+        {
+            GameObject cauldron = GameObject.Find(cauldronObjectName);
+            if (cauldron == null)
+                return false;
+
+            containmentUnit = BoltContainmentUnit.BuildNextTo(
+                cauldron.transform,
+                playerHead,
+                cachedBolt != null ? cachedBolt.transform : null,
+                containmentSideOffset,
+                containmentGap);
+        }
+
+        activeLock = containmentUnit.Lock;
+        return activeLock != null;
     }
 
     private void BuildLockProp(Transform parent, Vector3 localPos, Material bodyMat, Material coreMat, Material slagMat)

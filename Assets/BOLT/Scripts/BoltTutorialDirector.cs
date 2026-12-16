@@ -122,6 +122,10 @@ public class BoltTutorialDirector : MonoBehaviour
     public AudioClip padlockMeltClip;
     [Range(0f, 1f)] public float toolSfxVolume = 0.45f;
 
+    [Header("Workbench")]
+    [Tooltip("Height of the table top above the surface the player stands on (meters). 0.95 suits working standing up.")]
+    public float workbenchTopHeight = 0.95f;
+
     [Header("Elevator Ending")]
     public PlatformRide platformRide;
     public float elevatorAscentDuration = 5.5f;
@@ -1170,13 +1174,19 @@ public class BoltTutorialDirector : MonoBehaviour
         else
             anchorOrigin = Vector3.zero;
 
+        // Stand the table on the top face of the platform, not on its centre (the platform is a
+        // 10 cm thick cube, so its centre is 5 cm below where the player stands)
+        if (platformRide != null)
+            anchorOrigin.y = GetSurfaceTopY(platformRide.transform);
+
         workbench.position = anchorOrigin + new Vector3(0.68f, 0f, 0f);
 
+        float top = Mathf.Max(0.5f, workbenchTopHeight);
         Transform labTable = workbench.Find("LabTable");
         if (labTable != null)
         {
-            labTable.localPosition = new Vector3(0f, 0.41f, 0f);
-            labTable.localScale = new Vector3(0.52f, 0.82f, 1.56f);
+            labTable.localPosition = new Vector3(0f, top * 0.5f, 0f);
+            labTable.localScale = new Vector3(0.52f, top, 1.56f);
 
             Renderer tableRend = labTable.GetComponent<Renderer>();
             Shader urpLit = Shader.Find("Universal Render Pipeline/Lit");
@@ -1188,21 +1198,45 @@ public class BoltTutorialDirector : MonoBehaviour
         }
 
         if (redCable != null)
-            redCable.transform.localPosition = new Vector3(-0.08f, 0.82f, 0.54f);
+            redCable.transform.localPosition = new Vector3(-0.08f, top, 0.54f);
         if (cardboardBox != null)
-            cardboardBox.transform.localPosition = new Vector3(-0.04f, 0.82f, 0.16f);
+            cardboardBox.transform.localPosition = new Vector3(-0.04f, top, 0.16f);
         if (glassBeaker != null)
-            glassBeaker.transform.localPosition = new Vector3(-0.04f, 0.82f, -0.18f);
+            glassBeaker.transform.localPosition = new Vector3(-0.04f, top, -0.18f);
         if (steelPadlock != null)
-            steelPadlock.transform.localPosition = new Vector3(-0.08f, 0.82f, -0.50f);
+            steelPadlock.transform.localPosition = new Vector3(-0.08f, top, -0.50f);
 
         if (interactiveDuck == null)
             interactiveDuck = BoltInteractiveDuck.SpawnOnWorkbench(workbench, toolController, gestureSystem, playerHead);
+        if (interactiveDuck != null && interactiveDuck.transform.parent == workbench)
+        {
+            Vector3 duckPos = interactiveDuck.transform.localPosition;
+            duckPos.y = top;
+            interactiveDuck.transform.localPosition = duckPos;
+        }
         if (interactiveDuck != null)
         {
             interactiveDuck.onDuckInteracted -= OnDuckInteracted;
             interactiveDuck.onDuckInteracted += OnDuckInteracted;
         }
+    }
+
+    // World height of the top face of a floor-like object (its collider, else its renderer).
+    // Falls back to the transform's own position when it has neither.
+    public static float GetSurfaceTopY(Transform surface)
+    {
+        if (surface == null)
+            return 0f;
+
+        Collider col = surface.GetComponent<Collider>();
+        if (col != null && col.enabled)
+            return col.bounds.max.y;
+
+        Renderer rend = surface.GetComponent<Renderer>();
+        if (rend != null)
+            return rend.bounds.max.y;
+
+        return surface.position.y;
     }
 
     private void BuildFallbackAngryClip()
