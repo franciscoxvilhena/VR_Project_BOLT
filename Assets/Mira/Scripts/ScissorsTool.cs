@@ -51,7 +51,7 @@ public class ScissorsTool : MonoBehaviour
 
     [Header("Events")]
     public UnityEvent onSnip = new UnityEvent();
-    public UnityEvent<float> onProgress = new UnityEvent<float>();   // 0..1
+    public UnityEvent<float> onProgress = new UnityEvent<float>();  
     public UnityEvent<ScissorsCuttable> onCutComplete = new UnityEvent<ScissorsCuttable>();
 
     [Header("Debug (live, read-only)")]
@@ -61,8 +61,8 @@ public class ScissorsTool : MonoBehaviour
     private ScissorsCuttable target;
     private int snipCount;
     private float lastSnipTime = -999f;
-    private bool armed;           // fingers have been opened wide
-    private float peakAngle;      // widest opening since armed
+    private bool armed;          
+    private float peakAngle;      
     private float troughAngle = 999f;
     private float lastGestureTime = -999f;
     private float targetLostTime = -1f;
@@ -92,7 +92,7 @@ public class ScissorsTool : MonoBehaviour
         if (animator == null && controller != null && controller.scissorsVisual != null)
             animator = controller.scissorsVisual.GetComponentInChildren<Animator>(true);
 
-        // Cache which parameters really exist so Unity doesn't spam warnings
+
         if (animator != null && animator.runtimeAnimatorController != null)
         {
             foreach (var p in animator.parameters)
@@ -150,7 +150,7 @@ public class ScissorsTool : MonoBehaviour
         if (found != null) targetLostTime = -1f;
         if (found == null && target != null && !target.IsCut)
         {
-            // Keep the current target for a moment instead of dropping it on the first missed frame
+   
             if (targetLostTime < 0f) targetLostTime = Time.time;
             if (Time.time - targetLostTime <= targetGrace) found = target;
         }
@@ -259,7 +259,7 @@ public class ScissorsTool : MonoBehaviour
 
     private ScissorsCuttable FindTarget()
     {
-        // The zone points where the hand points and covers the blades
+
         controller.GetToolZone(controller.scissorsVisual, zoneCenterOffset, zoneHalfExtents, false,
             out Vector3 center, out Vector3 half, out Quaternion rotation);
         half += Vector3.one * zonePadding;

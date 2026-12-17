@@ -35,7 +35,7 @@ public class KnifeCuttable : MonoBehaviour
         IsCut = true;
 
         if (cutPrefab != null)
-            Instantiate(cutPrefab, transform.position, transform.rotation).SetActive(true); // the cut model in the scene is hidden, so its copy must be switched on
+            Instantiate(cutPrefab, transform.position, transform.rotation).SetActive(true); 
 
         if (cutMaterial != null && !destroyOriginal)
             foreach (var r in GetComponentsInChildren<Renderer>())

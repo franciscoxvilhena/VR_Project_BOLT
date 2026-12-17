@@ -49,7 +49,7 @@ namespace VRPrototype
 
         private KnifeCuttable FindTarget()
         {
-            // The zone points where the hand points and covers the whole blade
+
             controller.GetToolZone(controller.knifeVisual, boxCenterOffset, boxHalfExtents, false,
                 out Vector3 center, out Vector3 half, out Quaternion rotation);
 
@@ -72,7 +72,7 @@ namespace VRPrototype
 
         private void Update()
         {
-            // Only look for / keep targets while the knife is actually equipped
+
             if (controller == null || controller.currentTool != ProstheticTool.Knife)
             {
                 ClearTarget();

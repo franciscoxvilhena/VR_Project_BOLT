@@ -11,14 +11,14 @@ namespace VRPrototype
         public HandGestureSystem gestureSystem;
 
         [Header("Settings")]
-        public float grabRadius = 0.3f;       // right fist this close picks the cube up
-        public float touchRadius = 0.2f;      // left hand this close plays the error sound
+        public float grabRadius = 0.3f;      
+        public float touchRadius = 0.2f;     
 
         [Header("Error sound")]
         public AudioClip errorSound;
         [Range(0f, 1f)] public float errorVolume = 1f;
-        public float errorDuration = 1f;      // the sound is cut off after this many seconds
-        public float errorCooldown = 1.5f;    // wait before it can play again
+        public float errorDuration = 1f;     
+        public float errorCooldown = 1.5f;   
 
         [Header("Debug")]
         public bool debugLog = false;
@@ -27,7 +27,7 @@ namespace VRPrototype
         public UnityEvent onPickedUp;
         public UnityEvent onDropped;
 
-        static bool rightHandBusy;            // right hand holds only one cube
+        static bool rightHandBusy;            
 
         IHandFrameSource frameSource;
         Rigidbody rb;
@@ -56,7 +56,7 @@ namespace VRPrototype
 
         void Update()
         {
-            // cut the error sound after errorDuration
+
             if (stopErrorTime > 0f && Time.time >= stopErrorTime)
                 StopError();
 
@@ -85,8 +85,6 @@ namespace VRPrototype
                           $"left: {gestureSystem.GetGesture(HandSide.Left)}, dist {l} | held {held} | busy {rightHandBusy}", this);
             }
 
-            // left hand touching the cube (any gesture) plays the error sound,
-            // and the sound stops as soon as the hand leaves or is lost
             bool leftTouching = hasLeft && Vector3.Distance(leftPos, transform.position) <= touchRadius;
             if (leftTouching)
                 PlayError();
@@ -96,11 +94,11 @@ namespace VRPrototype
             if (held)
             {
                 if (!hasRight || gestureSystem.GetGesture(HandSide.Right) != HandGesture.Fist)
-                    Drop(); // fist lost or hand not tracked
+                    Drop(); 
                 return;
             }
 
-            // right hand: fist near the cube picks it up
+         
             if (hasRight && !rightHandBusy
                 && gestureSystem.GetGesture(HandSide.Right) == HandGesture.Fist
                 && Vector3.Distance(rightPos, transform.position) <= grabRadius)
@@ -108,7 +106,7 @@ namespace VRPrototype
                 held = true;
                 rightHandBusy = true;
                 rb.isKinematic = true;
-                holdOffset = transform.position - rightPos; // keeps its place in the hand
+                holdOffset = transform.position - rightPos; 
                 onPickedUp.Invoke();
             }
         }
@@ -142,11 +140,10 @@ namespace VRPrototype
             if (!held) return;
             held = false;
             rightHandBusy = false;
-            rb.isKinematic = false; // gravity takes over
+            rb.isKinematic = false;
             onDropped.Invoke();
         }
 
-        // palm = halfway between the wrist and the middle finger base
         bool TryGetPalm(HandSide side, out Vector3 pos)
         {
             pos = Vector3.zero;

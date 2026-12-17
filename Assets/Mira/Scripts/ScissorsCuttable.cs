@@ -36,7 +36,7 @@ public class ScissorsCuttable : MonoBehaviour
         IsCut = true;
 
         if (cutPrefab != null)
-            Instantiate(cutPrefab, transform.position, cutPrefab.transform.rotation, transform.parent).SetActive(true); // keeps the cut model's own rotation (its axes differ from the whole model) and switches the hidden copy on
+            Instantiate(cutPrefab, transform.position, cutPrefab.transform.rotation, transform.parent).SetActive(true); 
 
         if (cutMaterial != null && !destroyOriginal)
             foreach (var r in GetComponentsInChildren<Renderer>())
