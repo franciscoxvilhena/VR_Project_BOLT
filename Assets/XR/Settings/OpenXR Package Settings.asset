@@ -822,8 +822,18 @@ MonoBehaviour:
   features:
   - {fileID: 6377669710842822265}
   - {fileID: 6229026785054617773}
+  - {fileID: -1102014934622868784}
+  - {fileID: -4770750119078868042}
   - {fileID: 2123921714931319362}
+  - {fileID: 4209476717989646089}
+  - {fileID: -4925047521749728612}
+  - {fileID: 452876631268931465}
   - {fileID: 6070477518610101854}
+  - {fileID: 5134260804340146846}
+  - {fileID: 5883590123758457344}
+  - {fileID: -8431261235074105107}
+  - {fileID: 4585395226384290955}
+  - {fileID: 5452740185712311317}
   - {fileID: -7783802032467165267}
   - {fileID: 4489501796090271979}
   - {fileID: 3189995506339937456}
@@ -1063,7 +1073,7 @@ MonoBehaviour:
   nameUi: 'Android XR: AR Anchor'
   version: 0.1.0
   featureIdInternal: com.unity.openxr.feature.arfoundation-androidxr-anchor
-  openxrExtensionStrings: XR_ANDROID_trackables XR_ANDROID_device_anchor_persistence
+  openxrExtensionStrings: XR_ANDROID_trackables
   company: Unity Technologies
   priority: 0
   targetOpenXRApiVersion: 
@@ -1558,8 +1568,8 @@ MonoBehaviour:
   - {fileID: 3875657665960696043}
   - {fileID: -4146083604324506090}
   - {fileID: 7797996916604722121}
-  - {fileID: 8623363767500048065}
-  - {fileID: 7829101714531290140}
+  - {fileID: 7258916473131422690}
+  - {fileID: 9043534661900040956}
   - {fileID: -3933182127500835955}
   - {fileID: -472827260836028074}
   - {fileID: 2047786141536572203}
@@ -1570,7 +1580,7 @@ MonoBehaviour:
   - {fileID: -6217102856167183266}
   - {fileID: 2872713677198464934}
   - {fileID: -2824545615774976335}
-  - {fileID: 6863909679797538864}
+  - {fileID: 7452820831640477893}
   - {fileID: 7549707901527450635}
   - {fileID: -457091468652732038}
   - {fileID: -1177546785596731504}
@@ -2262,7 +2272,7 @@ MonoBehaviour:
   nameUi: 'Android XR: AR Anchor'
   version: 0.1.0
   featureIdInternal: com.unity.openxr.feature.arfoundation-androidxr-anchor
-  openxrExtensionStrings: XR_ANDROID_trackables XR_ANDROID_device_anchor_persistence
+  openxrExtensionStrings: XR_ANDROID_trackables
   company: Unity Technologies
   priority: 0
   targetOpenXRApiVersion: 
