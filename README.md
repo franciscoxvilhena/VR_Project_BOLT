@@ -3,7 +3,9 @@
 </p>
 
 <h1 align="center">B.O.L.T.</h1>
-<h3 align="center">Project Instructions</h3>
+<h3 align="center">Feel VR with your own body</h3>
+
+B.O.L.T. is a controller-free VR experience for Meta Quest. After a work accident, the player gets a mechanical arm with four tools. The tool buttons sit on the player's own forearm (self-haptics): touch a button with the left index finger to pick a tool, then make the matching hand gesture to use it. A sarcastic robot guide, B.O.L.T., teaches the tools in the Rehabilitation Annex, then the player goes back to the factory floor and finally fights B.O.L.T.
 
 ## Team
 
@@ -14,86 +16,71 @@
 | Mark Sutormin | 20250087 | Game Designer, Sound Designer |
 | Dennis Hanstein | 20262028 | VR Developer, Interaction Developer |
 
-## Hardware requirements
+## Requirements
 
-- **VR Headset:** Compatible PCVR headset such as Meta Quest 2/3 via Link cable or AirLink, Valve Index, HTC Vive.
-- **PC (for installing):** Windows 10/11 with a USB-C cable, plus SideQuest or Android Platform Tools (adb) [or a PC with SteamVR / Oculus Link if the build is a Windows build].
-- **Unity:** version 6000.3.23, with Android Build Support if building for Quest.
-- **Packages:** XR Hands, XR Interaction Toolkit and OpenXR (installed through the Package Manager and listed in `Packages/manifest.json`).
+- Meta Quest 3 (Quest 2 also works)
+- Hand tracking ON: Settings > Movement tracking > Hand and body tracking
+- Developer Mode ON: Meta Horizon phone app > Devices > Headset Settings > Developer Mode
+- Windows 10/11 PC and a USB-C cable (or AirLink)
 
-## Installation and launch
+## Install and launch
 
-### Option A: Install the build on computer and run as an application
+Download `B.O.L.T.Both.builds.zip` from the [v2.0 release](https://github.com/franciscoxvilhena/VR_Project_BOLT/releases/tag/v2.0). It contains two builds.
 
-1. Download the build from the [Releases page](https://github.com/franciscoxvilhena/VR_Project_BOLT/releases/latest). Unzip it, then run `VR_Project_BOLT.exe`.
-2. Connect the headset to the PC with a USB-C cable and accept the "Allow USB debugging" prompt inside the headset or via AirLink.
-3. On the headset, enable Developer Mode (Meta Horizon phone app > Devices > Headset Settings > Developer Mode).
-4. Start the application and put your controllers down. Your hands should appear as virtual hands.
+### Option A: Meta build (runs on the headset)
 
-### Option B: Open and run the Unity project
+1. Install Meta Quest Developer Hub (or SideQuest) on the PC.
+2. Connect the headset with USB-C and accept "Allow USB debugging" inside the headset.
+3. Open the folder `B.O.L.T. - Meta build` and drag `VRBuild.apk` into Developer Hub (or SideQuest).
+4. In the headset, open Library > Unknown Sources and select B.O.L.T.
 
-1. Clone the repository:
+### Option B: Windows build (PC VR through Quest Link)
+
+1. Install the Meta Quest Link app on the PC.
+2. Connect the headset with USB-C (or AirLink), then select Quest Link in the headset and choose your PC.
+3. Open the folder `B.O.L.T. - windows build` and double-click `B.O.L.T.exe`.
+
+### Option C: Open the Unity project
+
+1. Clone the repository (Git LFS is required for models, textures and sounds):
    ```bash
+   git lfs install
    git clone https://github.com/franciscoxvilhena/VR_Project_BOLT.git
    ```
-2. Open Unity Hub, click "Add project from disk" and select the cloned folder. Open it with Unity version 6000.3.23. Wait for the packages to import, then open the main scene (`Assets/Scenes/BasicScene`).
-3. On the headset, enable Developer Mode (Meta Horizon phone app > Devices > Headset Settings > Developer Mode).
-4. Connect the headset to the PC with a USB-C cable and accept the "Allow USB debugging" prompt inside the headset or via AirLink.
-5. Press play.
-6. Put your controllers down, and your hands should appear as virtual hands.
+2. Open it in Unity Hub with Unity 6000.3.23 (Android Build Support for Quest builds). Packages: XR Hands, XR Interaction Toolkit and OpenXR.
+3. Open `Assets/Scenes/OpeningScene` and press Play with the headset connected through Quest Link.
 
 ## Controls
 
-The prototype uses no physical controllers. Everything is controlled with hand gestures and touch. The tool buttons are on the right forearm. Select a tool by touching (poking) the matching button with the index finger of the left hand.
+Put the controllers down: your hands appear as virtual hands. Keep them in view of the headset and in good light.
+
+- **Grab (beginning):** close your hand into a fist on the object.
+- **Pick a tool:** touch a button on your right forearm with your left index finger.
+- **Use a tool:** hold its gesture with the right hand.
 
 | Tool | Gesture | |
 |---|---|---|
-| **Hammer** | Fist | <img src="images/fig01-fist.png" alt="Fig 01 - Fist" width="220"><br><sub>Fig 01 - Fist</sub> |
-| **Knife** | The whole hand | <img src="images/fig02-palm.png" alt="Fig 02 - Palm" width="220"><br><sub>Fig 02 - Palm</sub> |
-| **Scissors** | Peace sign, moving the index and middle fingers | <img src="images/fig03-peace-sign.png" alt="Fig 03 - Peace sign" width="220"><br><sub>Fig 03 - Peace sign</sub> |
-| **Blow torch** | L-shaped gesture | <img src="images/fig04-l-shaped-gesture.png" alt="Fig 04 - L-shaped gesture" width="160"><br><sub>Fig 04 - L-shaped gesture</sub> |
+| **Hammer** | Fist | <img src="images/fig01-fist.png" alt="Fist" width="200"> |
+| **Knife** | Whole flat hand | <img src="images/fig02-palm.png" alt="Flat hand" width="200"> |
+| **Scissors** | Peace sign, open and close index and middle fingers | <img src="images/fig03-peace-sign.png" alt="Peace sign" width="200"> |
+| **Blow torch** | L-shaped (pistol) gesture | <img src="images/fig04-l-shaped-gesture.png" alt="L-shaped gesture" width="150"> |
 
-> **Important:** an action only works if the correct tool is selected and the correct gesture is held. If you select one tool but make another gesture, nothing happens. To change the tool, touch another button on the forearm.
+An action only works if the right tool is selected and the right gesture is held. To change tool, touch another button.
 
 ## Gameplay
 
-1. Grab the cube in front of you by pinching it. The interaction gets triggered and the platform moves up.
+1. **Beginning (factory):** follow the instructions and put the cubes into the container. The accident happens.
+2. **Tutorial (Rehabilitation Annex):** B.O.L.T. teaches the four tools one by one. Highlighted objects show where to use each tool.
+3. **Factory:** use the tools on the factory tasks. Coloured cues show which tool each object needs.
+4. **Boss fight:** select and use the tools quickly to fight B.O.L.T.
 
-   <img src="images/fig05-grab-cube.png" alt="Fig 05 - Grabbing first object by pinching" width="300">
+To quit, open the Meta menu (raise your palm and pinch index and thumb) and choose Quit.
 
-   <sub>Fig 05 - Grabbing first object by pinching, screenshot from Unity</sub>
+## Project structure
 
-2. Release the cube as the platform moves up.
-3. The platform moves to the 2nd room, wait.
-4. The platform moves to the 3rd room, wait.
-5. The platform moves to the 4th room. Select any tool you want (green button - scissors, blue button - hammer, red button - knife, yellow button - torch, grey button - null).
-
-   <img src="images/fig06-button-selection.png" alt="Fig 06 - Button selection UI" width="450">
-
-   <sub>Fig 06 - Button selection UI, screenshot from Unity</sub>
-
-6. **For the nail:** select the hammer on the panel (blue button), put your hand in a fist, and hit with the hammer 3 times for the nail to be fully hammered into the surface.
-
-   <img src="images/fig07-hammer.png" alt="Fig 07 - Hammer interaction" width="300">
-
-   <sub>Fig 07 - Hammer Interaction, screenshot from Unity</sub>
-
-7. **For the green cube:** select the scissors on the panel (green button), move your fingers like scissors, and make 3 cuts while colliding the scissors with the green cube. Wait for the material to change.
-
-   <img src="images/fig08a-scissors.png" alt="Fig 08 - Scissors interaction" width="340"> <img src="images/fig08b-scissors.png" alt="Fig 08 - Scissors interaction, after cutting" width="340">
-
-   <sub>Fig 08 - Scissors Interaction, screenshots from Unity</sub>
-
-8. **For the yellow cube:** select the blow torch on the panel (yellow button), make the L-gesture with your hand, and make the fire reach the yellow cube for 3 seconds. Wait for the material to change.
-
-   <img src="images/fig09a-blow-torch.png" alt="Fig 09 - Blow torch interaction" width="340"> <img src="images/fig09b-blow-torch.png" alt="Fig 09 - Blow torch interaction, after burning" width="340">
-
-   <sub>Fig 09 - Blow Torch Interaction, screenshots from Unity</sub>
-
-9. **For the red cube:** select the knife on the panel (red button), use the whole hand to guide the knife, and "cut" the cube by colliding the knife with it for 3 seconds. Wait for the cube to disappear.
-
-   <img src="images/fig10-knife.png" alt="Fig 10 - Knife interaction" width="300">
-
-   <sub>Fig 10 - Knife Interaction, screenshot from Unity</sub>
-
-10. Turn off the experience.
+- `Assets/Scenes`: OpeningScene (build scene)
+- `Assets/BOLT`: B.O.L.T. robot, environments, boss fight and tutorial scenes
+- `Assets/Francisco`: arms (TrackedArms), pipes, cauldron, platform ride
+- `Assets/Mira`: tools, interactables, gesture holograms, interactions
+- `Assets/VRPrototype`: hand tracking and gesture recognition
+- `Assets/HammerInteraction`: hammer and nail interaction
